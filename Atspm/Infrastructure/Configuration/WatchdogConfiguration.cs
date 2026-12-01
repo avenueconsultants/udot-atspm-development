@@ -116,6 +116,7 @@ namespace Utah.Udot.Atspm.Infrastructure.Configuration
         public bool WeekdayOnly { get; set; } = true;
 
         /// <summary>
+        /// Passed to phase analysis to build consecutive-event lists; does not affect Watchdog alerts.
         /// Number of consecutive occurrences required to report a stuck-pedestrian issue.
         /// </summary>
         public int ConsecutiveCount { get; set; } = 3;
