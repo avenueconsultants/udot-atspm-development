@@ -107,6 +107,36 @@ public class LeftTurnGapReportServiceTests
         Assert.False(payload.RootElement.TryGetProperty("gapOutPercent", out _));
     }
 
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(1)]
+    public async Task GreenAlreadyActiveAtReportStart_UsesItsTerminationInsideTheRange(int reasonOffsetSeconds)
+    {
+        var options = CreateOptions();
+        options.Get24HourPeriod = true;
+        var start = options.Start;
+        var row = Assert.Single(await Run(options,
+            [.. GreenEnding(start.AddMinutes(-2), PhaseGapOut),
+             Event(start.AddSeconds(-20), PhaseBeginGreen),
+             Event(start.AddSeconds(reasonOffsetSeconds), PhaseGapOut),
+             Event(start.AddSeconds(5), PhaseGreenTermination),
+             .. GreenEnding(start.AddMinutes(2), PhaseMaxOut)]));
+
+        Assert.Equal(50d, row.GapOutPercent);
+    }
+
+    [Fact]
+    public async Task PhaseInactive_DiscardsAnIncompleteGreenBeforeTheNextTermination()
+    {
+        var start = Monday.AddHours(8);
+        var row = Assert.Single(await Run(CreateOptions(),
+            [Event(start, PhaseBeginGreen), Event(start.AddSeconds(5), PhaseGapOut),
+             Event(start.AddSeconds(15), PhaseInactive), Event(start.AddMinutes(2), PhaseGreenTermination),
+             .. GreenEnding(start.AddMinutes(3), PhaseForceOff)]));
+
+        Assert.Equal(0d, row.GapOutPercent);
+    }
+
     [Fact]
     public async Task KnownNonGapOut_SerializesNumericZero()
     {
@@ -205,9 +235,22 @@ public class LeftTurnGapReportServiceTests
         location.Approaches.Add(new Approach { Id = 2, Location = location, ProtectedPhaseNumber = PermissivePhase });
         var locations = new Mock<ILocationRepository>(MockBehavior.Strict);
         locations.Setup(r => r.GetLatestVersionOfLocation(LocationId, options.Start)).Returns(location);
-        var controller = new Mock<IIndianaEventLogRepository>(MockBehavior.Strict);
+        var controller = new Mock<IEventLogRepository>(MockBehavior.Strict);
         if (options.GetGapReport)
-            controller.Setup(r => r.GetEventsBetweenDates(LocationId, options.Start, options.End)).Returns(events ?? []);
+        {
+            var archiveStart = options.Start.AddDays(-1);
+            var archives = (events ?? []).GroupBy(e => e.Timestamp.Date.AddHours(e.Timestamp.Hour))
+                .Where(hour => hour.Key < options.End && hour.Key.AddHours(1) > archiveStart)
+                .Select(hour => new CompressedEventLogs<IndianaEvent>
+                {
+                    LocationIdentifier = LocationId,
+                    Start = hour.Key,
+                    End = hour.Key.AddHours(1),
+                    Data = hour.ToList()
+                });
+            controller.Setup(r => r.GetData<IndianaEvent>(LocationId, archiveStart, options.End))
+                .Returns(archives.ToAsyncEnumerable());
+        }
 
         var gapDuration = new Mock<LeftTurnGapDurationService>(MockBehavior.Strict, null, null, null, null, null, null);
         gapDuration.Setup(s => s.ExecuteAsync(It.IsAny<GapDurationOptions>(), null, default))
