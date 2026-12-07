@@ -18,11 +18,14 @@
 using System.Text.Json;
 using Moq;
 using Utah.Udot.Atspm.Business.LeftTurnGapReport;
+using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models;
+using Utah.Udot.Atspm.Data.Models.EventLogModels;
 using Utah.Udot.Atspm.Data.Models.MeasureOptions;
-using Utah.Udot.Atspm.Repositories.AggregationRepositories;
 using Utah.Udot.Atspm.Repositories.ConfigurationRepositories;
+using Utah.Udot.Atspm.Repositories.EventLogRepositories;
 using Utah.Udot.Atspm.ReportApi.ReportServices;
+using static Utah.Udot.Atspm.Data.Enums.IndianaEnumerations;
 
 namespace ReportApiTests;
 
@@ -34,60 +37,117 @@ public class LeftTurnGapReportServiceTests
     private static readonly DateTime Monday = new(2026, 4, 6);
 
     [Fact]
-    public async Task PeakRows_UseTheirOwnSelectedBucketsForTheProtectedPhase()
+    public async Task PeakRows_UseTheirOwnSelectedTerminationsForTheProtectedPhase()
     {
         var options = CreateOptions();
         options.GetAMPMPeakPeriod = true;
         var rows = await Run(options,
-            Bucket(Monday.AddHours(6), ProtectedPhase, 2, 1),
-            Bucket(Monday.AddHours(6), ProtectedPhase, 2, 1),
-            Bucket(Monday.AddHours(8), ProtectedPhase, 8, 2),
-            Bucket(Monday.AddHours(15), ProtectedPhase, 5, 1),
-            Bucket(Monday.AddHours(9), ProtectedPhase, 10, 9),
-            Bucket(Monday.AddHours(6), PermissivePhase, 10, 9),
-            Bucket(Monday.AddDays(1).AddHours(6), ProtectedPhase, 10, 9));
+            [.. GreenEnding(Monday.AddHours(6), PhaseGapOut),
+             .. GreenEnding(Monday.AddHours(8), PhaseMaxOut),
+             .. GreenEnding(Monday.AddHours(15), PhaseForceOff),
+             .. GreenEnding(Monday.AddHours(9), PhaseGapOut),
+             .. GreenEnding(Monday.AddHours(6), PhaseGapOut, PermissivePhase),
+             .. GreenEnding(Monday.AddDays(1).AddHours(6), PhaseGapOut)]);
 
         Assert.Collection(rows,
             row =>
             {
                 Assert.Equal("AM Peak", row.PeakPeriodDescription);
-                Assert.Equal(30d, row.GapOutPercent);
+                Assert.Equal(50d, row.GapOutPercent);
                 Assert.Equal(0.8d, row.VCRatio);
                 Assert.True(row.GapDurationConsiderForStudy);
             },
             row =>
             {
                 Assert.Equal("PM Peak", row.PeakPeriodDescription);
-                Assert.Equal(20d, row.GapOutPercent);
+                Assert.Equal(0d, row.GapOutPercent);
             });
     }
 
-    [Theory]
-    [InlineData(10, 0, 0d)]
-    [InlineData(10, null, null)]
-    [InlineData(null, 3, null)]
-    [InlineData(0, 0, null)]
-    public async Task CustomWindow_DistinguishesZeroFromAnUnavailableRate(int? cycles, int? gapOuts, double? expected)
+    [Fact]
+    public async Task CustomWindow_UsesExactTerminationTimesAndCountsEachGreenOnce()
     {
-        var row = Assert.Single(await Run(CreateOptions(), Bucket(Monday.AddHours(8), ProtectedPhase, cycles, gapOuts)));
+        var options = CreateOptions();
+        options.StartMinute = 7;
+        options.EndMinute = 7;
+        var start = Monday.AddHours(8).AddMinutes(7);
+        var end = start.AddHours(1);
+        var row = Assert.Single(await Run(options,
+            [.. GreenEnding(start.AddMinutes(-2), PhaseMaxOut),
+             .. GreenEnding(start, PhaseGapOut),
+             .. GreenEnding(end.AddSeconds(-40), PhaseMaxOut, endCode: PhaseBeginYellowChange),
+             .. GreenEnding(end, PhaseGapOut)]));
 
-        Assert.Equal(expected, row.GapOutPercent);
-        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(row, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
-        var field = payload.RootElement.GetProperty("gapOutPercent");
-        if (expected.HasValue)
-            Assert.Equal(expected.Value, field.GetDouble());
-        else
-            Assert.Equal(JsonValueKind.Null, field.ValueKind);
+        Assert.Equal(50d, row.GapOutPercent);
     }
 
     [Fact]
-    public async Task FullDay_IncludesTheBucketEndingAtMidnight()
+    public async Task MultipleReasonsAndEndEvents_StillCountAsOneOccurrence()
+    {
+        var start = Monday.AddHours(8);
+        var row = Assert.Single(await Run(CreateOptions(),
+            [Event(start, PhaseBeginGreen), Event(start.AddSeconds(5), PhaseMaxOut),
+             Event(start.AddSeconds(10), PhaseGapOut), Event(start.AddSeconds(15), PhaseGreenTermination),
+             Event(start.AddSeconds(16), PhaseBeginYellowChange)]));
+
+        Assert.Equal(100d, row.GapOutPercent);
+    }
+
+    [Fact]
+    public async Task UnknownOrIncompleteGreens_DoNotProduceARate()
+    {
+        var start = Monday.AddHours(8);
+        var row = Assert.Single(await Run(CreateOptions(),
+            [Event(start, PhaseGapOut), Event(start.AddSeconds(5), PhaseGreenTermination),
+             Event(start.AddMinutes(1), PhaseBeginGreen), Event(start.AddMinutes(2), PhaseGreenTermination),
+             Event(start.AddMinutes(3), PhaseBeginGreen), Event(start.AddMinutes(4), PhaseGapOut)]));
+
+        Assert.Null(row.GapOutPercent);
+        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(row, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.False(payload.RootElement.TryGetProperty("gapOutPercent", out _));
+    }
+
+    [Fact]
+    public async Task KnownNonGapOut_SerializesNumericZero()
+    {
+        var row = Assert.Single(await Run(CreateOptions(), GreenEnding(Monday.AddHours(8), PhaseMaxOut)));
+
+        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(row, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.Equal(0d, payload.RootElement.GetProperty("gapOutPercent").GetDouble());
+    }
+
+    [Fact]
+    public async Task PermissiveOnlyApproach_DoesNotUseAnotherApproachsProtectedPhase()
+    {
+        var options = CreateOptions();
+        options.ApproachIds = [1, 2];
+        var rows = await Run(options, GreenEnding(Monday.AddHours(8), PhaseGapOut, PermissivePhase), protectedPhase: 0);
+
+        Assert.Collection(rows, row => Assert.Null(row.GapOutPercent), row => Assert.Equal(100d, row.GapOutPercent));
+    }
+
+    [Fact]
+    public async Task FullDay_IncludesTerminationsThroughTheLastMinute()
     {
         var options = CreateOptions();
         options.Get24HourPeriod = true;
-        var row = Assert.Single(await Run(options, Bucket(Monday.AddHours(23).AddMinutes(45), ProtectedPhase, 10, 3)));
+        var row = Assert.Single(await Run(options, GreenEnding(Monday.AddDays(1).AddSeconds(-5), PhaseGapOut)));
 
-        Assert.Equal(30d, row.GapOutPercent);
+        Assert.Equal(100d, row.GapOutPercent);
+    }
+
+    [Fact]
+    public async Task OvernightWindow_UsesTheWeekdayOfItsStart()
+    {
+        var options = CreateOptions();
+        options.StartHour = 23;
+        options.EndHour = 1;
+        var row = Assert.Single(await Run(options,
+            [.. GreenEnding(Monday.AddMinutes(15), PhaseMaxOut),
+             .. GreenEnding(Monday.AddDays(1).AddMinutes(15), PhaseGapOut),
+             .. GreenEnding(Monday.AddDays(1).AddHours(1), PhaseMaxOut)]));
+
+        Assert.Equal(100d, row.GapOutPercent);
     }
 
     [Fact]
@@ -115,50 +175,39 @@ public class LeftTurnGapReportServiceTests
         AcceptableGapPercentage = 50
     };
 
-    private static (PhaseCycleAggregation? Cycle, PhaseTerminationAggregation? Termination) Bucket(
-        DateTime start, int phase, int? cycles, int? gapOuts)
+    private static IndianaEvent[] GreenEnding(
+        DateTime end, IndianaEnumerations reason, int phase = ProtectedPhase, IndianaEnumerations endCode = PhaseGreenTermination) =>
+        [Event(end.AddSeconds(-25), PhaseBeginGreen, phase),
+         Event(end.AddSeconds(-5), reason, phase),
+         Event(end, endCode, phase),
+         Event(end, PhaseBeginYellowChange, phase)];
+
+    private static IndianaEvent Event(DateTime timestamp, IndianaEnumerations code, int phase = ProtectedPhase) => new()
     {
-        var end = start.AddMinutes(15);
-        return (
-            cycles.HasValue ? new PhaseCycleAggregation
-            {
-                PhaseNumber = phase,
-                Start = start,
-                End = end,
-                TotalGreenToGreenCycles = cycles.Value
-            } : null,
-            gapOuts.HasValue ? new PhaseTerminationAggregation
-            {
-                PhaseNumber = phase,
-                Start = start,
-                End = end,
-                GapOuts = gapOuts.Value
-            } : null);
-    }
+        Timestamp = timestamp,
+        EventCode = (short)code,
+        EventParam = (short)phase
+    };
 
     private static Task<IEnumerable<LeftTurnGapReportResult>> Run(
         LeftTurnGapReportOptions options,
-        params (PhaseCycleAggregation? Cycle, PhaseTerminationAggregation? Termination)[] buckets)
+        IndianaEvent[]? events = null,
+        int protectedPhase = ProtectedPhase)
     {
         var location = new Location { LocationIdentifier = LocationId };
         location.Approaches.Add(new Approach
         {
             Id = 1,
             Location = location,
-            ProtectedPhaseNumber = ProtectedPhase,
+            ProtectedPhaseNumber = protectedPhase,
             PermissivePhaseNumber = PermissivePhase
         });
+        location.Approaches.Add(new Approach { Id = 2, Location = location, ProtectedPhaseNumber = PermissivePhase });
         var locations = new Mock<ILocationRepository>(MockBehavior.Strict);
         locations.Setup(r => r.GetLatestVersionOfLocation(LocationId, options.Start)).Returns(location);
-        var cycles = new Mock<IPhaseCycleAggregationRepository>(MockBehavior.Strict);
-        var terminations = new Mock<IPhaseTerminationAggregationRepository>(MockBehavior.Strict);
+        var controller = new Mock<IIndianaEventLogRepository>(MockBehavior.Strict);
         if (options.GetGapReport)
-        {
-            cycles.Setup(r => r.GetAggregationsBetweenDates(LocationId, options.Start, options.End))
-                .Returns(buckets.Select(b => b.Cycle).OfType<PhaseCycleAggregation>().ToArray());
-            terminations.Setup(r => r.GetAggregationsBetweenDates(LocationId, options.Start, options.End))
-                .Returns(buckets.Select(b => b.Termination).OfType<PhaseTerminationAggregation>().ToArray());
-        }
+            controller.Setup(r => r.GetEventsBetweenDates(LocationId, options.Start, options.End)).Returns(events ?? []);
 
         var gapDuration = new Mock<LeftTurnGapDurationService>(MockBehavior.Strict, null, null, null, null, null, null);
         gapDuration.Setup(s => s.ExecuteAsync(It.IsAny<GapDurationOptions>(), null, default))
@@ -167,7 +216,7 @@ public class LeftTurnGapReportServiceTests
         volume.Setup(s => s.ExecuteAsync(It.IsAny<VolumeOptions>(), null, default)).ReturnsAsync(new VolumeResult());
 
         var service = new LeftTurnGapReportService(
-            null!, locations.Object, null!, cycles.Object, terminations.Object, null!, null!, null!,
+            null!, locations.Object, null!, controller.Object, null!, null!, null!,
             null!, null!, gapDuration.Object, null!, null!, volume.Object, null!);
         return service.ExecuteAsync(options, null, default);
     }

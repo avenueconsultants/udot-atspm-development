@@ -5620,7 +5620,7 @@
           "gapOutPercent": {
             "type": "number",
             "format": "double",
-            "nullable": true
+            "description": "Percentage of protected greens ending in the window with a known termination reason that gapped out. Omitted when unavailable."
           },
           "opposingLanes": {
             "type": "integer",

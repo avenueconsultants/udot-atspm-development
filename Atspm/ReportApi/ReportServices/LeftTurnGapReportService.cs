@@ -16,6 +16,8 @@
 #endregion
 
 using Utah.Udot.Atspm.Business.LeftTurnGapReport;
+using Utah.Udot.Atspm.Data.Enums;
+using Utah.Udot.Atspm.Data.Models.EventLogModels;
 
 namespace Utah.Udot.Atspm.ReportApi.ReportServices
 {
@@ -26,8 +28,7 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
     {
         private readonly IApproachRepository approachRepository;
         private readonly ILocationRepository locationRepository;
-        private readonly IPhaseCycleAggregationRepository phaseCycleAggregationRepository;
-        private readonly IPhaseTerminationAggregationRepository phaseTerminationAggregationRepository;
+        private readonly IIndianaEventLogRepository controllerEventLogRepository;
         private readonly IPhasePedAggregationRepository phasePedAggregationRepository;
         private readonly IApproachSplitFailAggregationRepository approachSplitFailAggregationRepository;
         private readonly IPhaseLeftTurnGapAggregationRepository phaseLeftTurnGapAggregationRepository;
@@ -45,8 +46,7 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
             IApproachRepository approachRepository,
             ILocationRepository locationRepository,
             IDetectorEventCountAggregationRepository detectorEventCountAggregationRepository,
-            IPhaseCycleAggregationRepository phaseCycleAggregationRepository,
-            IPhaseTerminationAggregationRepository phaseTerminationAggregationRepository,
+            IIndianaEventLogRepository controllerEventLogRepository,
             IPhasePedAggregationRepository phasePedAggregationRepository,
             IApproachSplitFailAggregationRepository approachSplitFailAggregationRepository,
             IPhaseLeftTurnGapAggregationRepository phaseLeftTurnGapAggregationRepository,
@@ -60,8 +60,7 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
         {
             this.approachRepository = approachRepository;
             this.locationRepository = locationRepository;
-            this.phaseCycleAggregationRepository = phaseCycleAggregationRepository;
-            this.phaseTerminationAggregationRepository = phaseTerminationAggregationRepository;
+            this.controllerEventLogRepository = controllerEventLogRepository;
             this.phasePedAggregationRepository = phasePedAggregationRepository;
             this.approachSplitFailAggregationRepository = approachSplitFailAggregationRepository;
             this.phaseLeftTurnGapAggregationRepository = phaseLeftTurnGapAggregationRepository;
@@ -87,18 +86,19 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
             if (approaches.Count == 0)
                 return results;
 
-            var cycles = options.GetGapReport
-                ? phaseCycleAggregationRepository.GetAggregationsBetweenDates(options.LocationIdentifier, options.Start, options.End)
-                : Array.Empty<PhaseCycleAggregation>();
-            var terminations = options.GetGapReport
-                ? phaseTerminationAggregationRepository.GetAggregationsBetweenDates(options.LocationIdentifier, options.Start, options.End)
-                : Array.Empty<PhaseTerminationAggregation>();
+            var protectedPhases = approaches.Select(a => a.ProtectedPhaseNumber).Where(p => p > 0).ToHashSet();
+            var events = options.GetGapReport && protectedPhases.Count > 0
+                ? controllerEventLogRepository.GetEventsBetweenDates(options.LocationIdentifier, options.Start, options.End)
+                : Array.Empty<IndianaEvent>();
+            var phaseEvents = events.Where(e => protectedPhases.Contains(e.EventParam) && IsGapOutPhaseEvent(e))
+                .OrderBy(e => e.Timestamp).ThenBy(e => e.EventCode)
+                .ToLookup(e => (int)e.EventParam);
 
             async Task<LeftTurnGapReportResult> BuildRow(Approach approach)
             {
                 var result = await GetApproachResult(options, approach);
-                if (options.GetGapReport)
-                    result.GapOutPercent = GetGapOutPercent(options, approach, cycles, terminations);
+                if (options.GetGapReport && approach.ProtectedPhaseNumber > 0)
+                    result.GapOutPercent = GetGapOutPercent(options, phaseEvents[approach.ProtectedPhaseNumber]);
 
                 return result;
             }
@@ -167,39 +167,68 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
             options.EndMinute = endMinute;
         }
 
-        private static double? GetGapOutPercent(
-            LeftTurnGapReportOptions options,
-            Approach approach,
-            IReadOnlyList<PhaseCycleAggregation> cycles,
-            IReadOnlyList<PhaseTerminationAggregation> terminations)
-        {
-            var phase = approach.ProtectedPhaseNumber > 0 ? approach.ProtectedPhaseNumber : approach.PermissivePhaseNumber;
-            if (phase is null or <= 0)
-                return null;
+        private static bool IsGapOutPhaseEvent(IndianaEvent phaseEvent) =>
+            (IndianaEnumerations)phaseEvent.EventCode is IndianaEnumerations.PhaseBeginGreen
+                or IndianaEnumerations.PhaseGapOut or IndianaEnumerations.PhaseMaxOut or IndianaEnumerations.PhaseForceOff
+                or IndianaEnumerations.PhaseGreenTermination or IndianaEnumerations.PhaseBeginYellowChange;
 
+        private static double? GetGapOutPercent(LeftTurnGapReportOptions options, IEnumerable<IndianaEvent> phaseEvents)
+        {
             var fullDay = options.Get24HourPeriod && !options.GetAMPMPeakHour && !options.GetAMPMPeakPeriod;
             var startTime = fullDay ? TimeSpan.Zero : new TimeSpan(options.StartHour ?? 0, options.StartMinute ?? 0, 0);
-            var endTime = new TimeSpan(options.EndHour ?? 23, options.EndMinute ?? 59, 0);
-            // The report uses 23:59 to represent the end of the day.
-            if (fullDay || endTime == new TimeSpan(23, 59, 0))
-                endTime = TimeSpan.FromDays(1);
+            var endTime = fullDay || options.EndHour is null && options.EndMinute is null
+                ? TimeSpan.FromDays(1)
+                : new TimeSpan(options.EndHour ?? 23, options.EndMinute ?? 59, 0);
 
-            bool InWindow(AggregationModelBase bucket) =>
-                options.DaysOfWeek.Contains((int)bucket.Start.DayOfWeek) &&
-                bucket.Start.TimeOfDay >= startTime && bucket.End <= bucket.Start.Date + endTime;
+            bool InWindow(DateTime timestamp)
+            {
+                if (timestamp < options.Start || timestamp >= options.End)
+                    return false;
 
-            // A shared phase can produce duplicate buckets through multiple approaches.
-            var cycleBuckets = cycles.Where(c => c.PhaseNumber == phase && InWindow(c))
-                .DistinctBy(c => (c.Start, c.End)).ToList();
-            var terminationBuckets = terminations.Where(t => t.PhaseNumber == phase && InWindow(t))
-                .DistinctBy(t => (t.Start, t.End)).ToList();
+                var time = timestamp.TimeOfDay;
+                var day = (int)timestamp.DayOfWeek;
+                if (endTime >= startTime)
+                    return time >= startTime && time < endTime && options.DaysOfWeek.Contains(day);
 
-            var cycleCount = cycleBuckets.Sum(c => (long)c.TotalGreenToGreenCycles);
-            if (cycleCount == 0 || !cycleBuckets.Select(c => (c.Start, c.End)).ToHashSet()
-                .SetEquals(terminationBuckets.Select(t => (t.Start, t.End))))
-                return null;
+                // The weekday selection applies to the start of an overnight window.
+                return time >= startTime && options.DaysOfWeek.Contains(day)
+                    || time < endTime && options.DaysOfWeek.Contains((day + 6) % 7);
+            }
 
-            return 100d * terminationBuckets.Sum(t => (long)t.GapOuts) / cycleCount;
+            var greenActive = false;
+            IndianaEnumerations? reason = null;
+            var classifiedCount = 0;
+            var gapOutCount = 0;
+            foreach (var phaseEvent in phaseEvents)
+            {
+                var code = (IndianaEnumerations)phaseEvent.EventCode;
+                switch (code)
+                {
+                    case IndianaEnumerations.PhaseBeginGreen:
+                        greenActive = true;
+                        reason = null;
+                        break;
+                    case IndianaEnumerations.PhaseGapOut:
+                    case IndianaEnumerations.PhaseMaxOut:
+                    case IndianaEnumerations.PhaseForceOff:
+                        if (greenActive)
+                            reason = code;
+                        break;
+                    case IndianaEnumerations.PhaseGreenTermination:
+                    case IndianaEnumerations.PhaseBeginYellowChange:
+                        // Either event can close the green. When both are logged, count it once.
+                        if (greenActive && reason.HasValue && InWindow(phaseEvent.Timestamp))
+                        {
+                            classifiedCount++;
+                            if (reason == IndianaEnumerations.PhaseGapOut)
+                                gapOutCount++;
+                        }
+                        greenActive = false;
+                        break;
+                }
+            }
+
+            return classifiedCount > 0 ? 100d * gapOutCount / classifiedCount : null;
         }
 
         private async Task<LeftTurnGapReportResult> GetApproachResult(LeftTurnGapReportOptions options, Approach approach)
