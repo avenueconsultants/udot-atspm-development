@@ -44,7 +44,8 @@ namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
         public double Capacity { get; set; }
         public double Demand { get; set; }
         public double VCRatio { get; set; }
-        public double GapOutPercent { get; set; }
+        /// <summary>Percentage of cycles that gapped out, or null when the rate is unavailable.</summary>
+        public double? GapOutPercent { get; set; }
         public int OpposingLanes { get; set; }
         public bool CrossProductReview { get; set; }
         public bool DecisionBoundariesReview { get; set; }

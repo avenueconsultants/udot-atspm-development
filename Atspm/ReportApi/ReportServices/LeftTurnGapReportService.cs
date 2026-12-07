@@ -80,22 +80,40 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
         {
             var results = new List<LeftTurnGapReportResult>();
             var location = locationRepository.GetLatestVersionOfLocation(options.LocationIdentifier, options.Start);
-            foreach (int approachId in options.ApproachIds)
+            var approaches = options.ApproachIds
+                .Select(id => location.Approaches.FirstOrDefault(a => a.Id == id))
+                .OfType<Approach>()
+                .ToList();
+            if (approaches.Count == 0)
+                return results;
+
+            var cycles = options.GetGapReport
+                ? phaseCycleAggregationRepository.GetAggregationsBetweenDates(options.LocationIdentifier, options.Start, options.End)
+                : Array.Empty<PhaseCycleAggregation>();
+            var terminations = options.GetGapReport
+                ? phaseTerminationAggregationRepository.GetAggregationsBetweenDates(options.LocationIdentifier, options.Start, options.End)
+                : Array.Empty<PhaseTerminationAggregation>();
+
+            async Task<LeftTurnGapReportResult> BuildRow(Approach approach)
             {
-                var approach = location.Approaches.Where(a => a.Id == approachId).FirstOrDefault();
-                if (approach == null)
-                {
-                    continue;
-                }
+                var result = await GetApproachResult(options, approach);
+                if (options.GetGapReport)
+                    result.GapOutPercent = GetGapOutPercent(options, approach, cycles, terminations);
+
+                return result;
+            }
+
+            foreach (var approach in approaches)
+            {
                 if (options.GetAMPMPeakPeriod)
                 {
                     SetHoursAndMinutes(options, 6, 0, 9, 0);
-                    var approachResultAM = await GetApproachResult(options, approach, approachId);
+                    var approachResultAM = await BuildRow(approach);
                     approachResultAM.PeakPeriodDescription = "AM Peak";
                     results.Add(approachResultAM);
 
                     SetHoursAndMinutes(options, 15, 0, 18, 0);
-                    var approachResultPM = await GetApproachResult(options, approach, approachId);
+                    var approachResultPM = await BuildRow(approach);
                     approachResultPM.PeakPeriodDescription = "PM Peak";
                     results.Add(approachResultPM);
                 }
@@ -104,7 +122,7 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                     var peakHourOptions = new PeakHourOptions
                     {
                         LocationIdentifier = options.LocationIdentifier,
-                        ApproachId = approachId,
+                        ApproachId = approach.Id,
                         DaysOfWeek = options.DaysOfWeek,
                         Start = options.Start,
                         End = options.End
@@ -113,25 +131,25 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                     var peakResult = await leftTurnPeakHourService.ExecuteAsync(peakHourOptions, null);
 
                     SetHoursAndMinutes(options, peakResult.AmStartHour, peakResult.AmStartMinute, peakResult.AmEndHour, peakResult.AmEndMinute);
-                    var approachResultAM = await GetApproachResult(options, approach, approachId);
+                    var approachResultAM = await BuildRow(approach);
                     approachResultAM.PeakPeriodDescription = "AM Peak";
                     results.Add(approachResultAM);
 
 
                     SetHoursAndMinutes(options, peakResult.PmStartHour, peakResult.PmStartMinute, peakResult.PmEndHour, peakResult.PmEndMinute);
-                    var approachResultPM = await GetApproachResult(options, approach, approachId);
+                    var approachResultPM = await BuildRow(approach);
                     approachResultPM.PeakPeriodDescription = "PM Peak";
                     results.Add(approachResultPM);
                 }
                 else if (options.Get24HourPeriod)
                 {
-                    var approachResult = await GetApproachResult(options, approach, approachId);
+                    var approachResult = await BuildRow(approach);
                     approachResult.Get24HourPeriod = true;
                     results.Add(approachResult);
                 }
                 else
                 {
-                    var approachResult = await GetApproachResult(options, approach, approachId);
+                    var approachResult = await BuildRow(approach);
                     approachResult.PeakPeriodDescription = "Custom";
                     results.Add(approachResult);
                 }
@@ -149,7 +167,42 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
             options.EndMinute = endMinute;
         }
 
-        private async Task<LeftTurnGapReportResult> GetApproachResult(LeftTurnGapReportOptions options, Approach approach, int approachId)
+        private static double? GetGapOutPercent(
+            LeftTurnGapReportOptions options,
+            Approach approach,
+            IReadOnlyList<PhaseCycleAggregation> cycles,
+            IReadOnlyList<PhaseTerminationAggregation> terminations)
+        {
+            var phase = approach.ProtectedPhaseNumber > 0 ? approach.ProtectedPhaseNumber : approach.PermissivePhaseNumber;
+            if (phase is null or <= 0)
+                return null;
+
+            var fullDay = options.Get24HourPeriod && !options.GetAMPMPeakHour && !options.GetAMPMPeakPeriod;
+            var startTime = fullDay ? TimeSpan.Zero : new TimeSpan(options.StartHour ?? 0, options.StartMinute ?? 0, 0);
+            var endTime = new TimeSpan(options.EndHour ?? 23, options.EndMinute ?? 59, 0);
+            // The report uses 23:59 to represent the end of the day.
+            if (fullDay || endTime == new TimeSpan(23, 59, 0))
+                endTime = TimeSpan.FromDays(1);
+
+            bool InWindow(AggregationModelBase bucket) =>
+                options.DaysOfWeek.Contains((int)bucket.Start.DayOfWeek) &&
+                bucket.Start.TimeOfDay >= startTime && bucket.End <= bucket.Start.Date + endTime;
+
+            // A shared phase can produce duplicate buckets through multiple approaches.
+            var cycleBuckets = cycles.Where(c => c.PhaseNumber == phase && InWindow(c))
+                .DistinctBy(c => (c.Start, c.End)).ToList();
+            var terminationBuckets = terminations.Where(t => t.PhaseNumber == phase && InWindow(t))
+                .DistinctBy(t => (t.Start, t.End)).ToList();
+
+            var cycleCount = cycleBuckets.Sum(c => (long)c.TotalGreenToGreenCycles);
+            if (cycleCount == 0 || !cycleBuckets.Select(c => (c.Start, c.End)).ToHashSet()
+                .SetEquals(terminationBuckets.Select(t => (t.Start, t.End))))
+                return null;
+
+            return 100d * terminationBuckets.Sum(t => (long)t.GapOuts) / cycleCount;
+        }
+
+        private async Task<LeftTurnGapReportResult> GetApproachResult(LeftTurnGapReportOptions options, Approach approach)
         {
             LeftTurnGapReportResult approachResult = new LeftTurnGapReportResult
             {
@@ -184,7 +237,6 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                 approachResult.Capacity = gapResult.Capacity;
                 approachResult.Demand = gapResult.Demand;
                 approachResult.VCRatio = gapResult.Capacity == 0 ? 0 : gapResult.Demand / gapResult.Capacity;
-                approachResult.GapOutPercent = gapResult.GapDurationPercent;
                 approachResult.AcceptableGapList = gapResult.AcceptableGaps;
             }
             if (options.GetSplitFail)

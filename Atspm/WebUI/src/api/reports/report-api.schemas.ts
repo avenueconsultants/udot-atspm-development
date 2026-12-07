@@ -886,7 +886,7 @@ export interface LeftTurnGapReportResult {
   capacity?: number
   demand?: number
   vcRatio?: number
-  gapOutPercent?: number
+  gapOutPercent?: number | null
   opposingLanes?: number
   crossProductReview?: boolean
   decisionBoundariesReview?: boolean
