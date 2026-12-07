@@ -16,6 +16,7 @@
 #endregion
 
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Utah.Udot.Atspm.Business.LeftTurnGapReport;
 using Utah.Udot.Atspm.Data.Enums;
@@ -190,6 +191,48 @@ public class LeftTurnGapReportServiceTests
         Assert.Null(row.GapOutPercent);
     }
 
+    [Fact]
+    public async Task OverlappingControllers_ClassifyGreensSeparatelyAndPoolTheCounts()
+    {
+        var start = Monday.AddHours(8);
+        var archives = new[]
+        {
+            Archive(start, 1, GreenEnding(start.AddSeconds(30), PhaseGapOut)),
+            Archive(start, 2,
+                [.. GreenEnding(start.AddSeconds(45), PhaseForceOff),
+                 .. GreenEnding(start.AddMinutes(2), PhaseMaxOut)])
+        };
+
+        var row = Assert.Single(await Run(CreateOptions(), archiveStream: archives.ToAsyncEnumerable()));
+
+        Assert.Equal(100d / 3, row.GapOutPercent);
+    }
+
+    [Fact]
+    public async Task ArchiveFailureAfterAValidRead_OmitsThePartialRateAndKeepsTheReport()
+    {
+        var start = Monday.AddHours(8);
+        var archive = Archive(start, 1, GreenEnding(start.AddMinutes(1), PhaseGapOut));
+        var row = Assert.Single(await Run(CreateOptions(),
+            archiveStream: ReadArchiveThenThrow(archive, new InvalidDataException("Invalid archive"))));
+
+        Assert.Null(row.GapOutPercent);
+        Assert.Equal(0.8d, row.VCRatio);
+        Assert.True(row.GapDurationConsiderForStudy);
+        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(row, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.False(payload.RootElement.TryGetProperty("gapOutPercent", out _));
+    }
+
+    [Fact]
+    public async Task ArchiveCancellation_IsPropagated()
+    {
+        var start = Monday.AddHours(8);
+        var archive = Archive(start, 1, GreenEnding(start.AddMinutes(1), PhaseGapOut));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(CreateOptions(),
+            archiveStream: ReadArchiveThenThrow(archive, new OperationCanceledException())));
+    }
+
     private static LeftTurnGapReportOptions CreateOptions() => new()
     {
         LocationIdentifier = LocationId,
@@ -219,10 +262,28 @@ public class LeftTurnGapReportServiceTests
         EventParam = (short)phase
     };
 
+    private static CompressedEventLogs<IndianaEvent> Archive(DateTime start, int deviceId, IEnumerable<IndianaEvent> events) => new()
+    {
+        LocationIdentifier = LocationId,
+        DeviceId = deviceId,
+        Start = start,
+        End = start.AddHours(1),
+        Data = events.ToList()
+    };
+
+    private static async IAsyncEnumerable<CompressedEventLogs<IndianaEvent>> ReadArchiveThenThrow(
+        CompressedEventLogs<IndianaEvent> archive, Exception exception)
+    {
+        yield return archive;
+        await Task.Yield();
+        throw exception;
+    }
+
     private static Task<IEnumerable<LeftTurnGapReportResult>> Run(
         LeftTurnGapReportOptions options,
         IndianaEvent[]? events = null,
-        int protectedPhase = ProtectedPhase)
+        int protectedPhase = ProtectedPhase,
+        IAsyncEnumerable<CompressedEventLogs<IndianaEvent>>? archiveStream = null)
     {
         var location = new Location { LocationIdentifier = LocationId };
         location.Approaches.Add(new Approach
@@ -241,15 +302,9 @@ public class LeftTurnGapReportServiceTests
             var archiveStart = options.Start.AddDays(-1);
             var archives = (events ?? []).GroupBy(e => e.Timestamp.Date.AddHours(e.Timestamp.Hour))
                 .Where(hour => hour.Key < options.End && hour.Key.AddHours(1) > archiveStart)
-                .Select(hour => new CompressedEventLogs<IndianaEvent>
-                {
-                    LocationIdentifier = LocationId,
-                    Start = hour.Key,
-                    End = hour.Key.AddHours(1),
-                    Data = hour.ToList()
-                });
+                .Select(hour => Archive(hour.Key, 1, hour));
             controller.Setup(r => r.GetData<IndianaEvent>(LocationId, archiveStart, options.End))
-                .Returns(archives.ToAsyncEnumerable());
+                .Returns(archiveStream ?? archives.ToAsyncEnumerable());
         }
 
         var gapDuration = new Mock<LeftTurnGapDurationService>(MockBehavior.Strict, null, null, null, null, null, null);
@@ -260,7 +315,7 @@ public class LeftTurnGapReportServiceTests
 
         var service = new LeftTurnGapReportService(
             null!, locations.Object, null!, controller.Object, null!, null!, null!,
-            null!, null!, gapDuration.Object, null!, null!, volume.Object, null!);
+            null!, null!, gapDuration.Object, null!, null!, volume.Object, NullLogger<LeftTurnGapReportService>.Instance);
         return service.ExecuteAsync(options, null, default);
     }
 }

@@ -39,7 +39,7 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
         private readonly LeftTurnSplitFailService leftTurnSplitFailService;
         private readonly LeftTurnPedActuationService leftTurnPedActuationService;
         private readonly LeftTurnVolumeService leftTurnVolumeService;
-        private readonly ILogger<LeftTurnGapReportDataCheckService> logger;
+        private readonly ILogger<LeftTurnGapReportService> logger;
 
         /// <inheritdoc/>
         public LeftTurnGapReportService(
@@ -56,7 +56,7 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
             LeftTurnSplitFailService leftTurnSplitFailService,
             LeftTurnPedActuationService leftTurnPedActuationService,
             LeftTurnVolumeService leftTurnVolumeService,
-            ILogger<LeftTurnGapReportDataCheckService> logger)
+            ILogger<LeftTurnGapReportService> logger)
         {
             this.approachRepository = approachRepository;
             this.locationRepository = locationRepository;
@@ -87,30 +87,16 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                 return results;
 
             var protectedPhases = approaches.Select(a => a.ProtectedPhaseNumber).Where(p => p > 0).ToHashSet();
-            var events = new List<IndianaEvent>();
-            if (options.GetGapReport && protectedPhases.Count > 0)
-            {
-                // Read pre-range events to establish the green already active at the report boundary.
-                var archiveStart = options.Start >= DateTime.MinValue.AddDays(1)
-                    ? options.Start.AddDays(-1)
-                    : DateTime.MinValue;
-                await foreach (var archive in controllerEventLogRepository
-                    .GetData<IndianaEvent>(options.LocationIdentifier, archiveStart, options.End)
-                    .WithCancellation(cancelToken))
-                {
-                    events.AddRange(archive.Data.Where(e => e.Timestamp >= archiveStart && e.Timestamp < options.End
-                        && protectedPhases.Contains(e.EventParam) && IsGapOutPhaseEvent(e)));
-                }
-            }
-
-            var phaseEvents = events.OrderBy(e => e.Timestamp).ThenBy(e => e.EventCode)
-                .ToLookup(e => (int)e.EventParam);
+            var eventsByController = options.GetGapReport && protectedPhases.Count > 0
+                ? await ReadGapOutEvents(options, protectedPhases, cancelToken)
+                : [];
 
             async Task<LeftTurnGapReportResult> BuildRow(Approach approach)
             {
                 var result = await GetApproachResult(options, approach);
-                if (options.GetGapReport && approach.ProtectedPhaseNumber > 0)
-                    result.GapOutPercent = GetGapOutPercent(options, phaseEvents[approach.ProtectedPhaseNumber]);
+                if (eventsByController.Length > 0 && approach.ProtectedPhaseNumber > 0)
+                    result.GapOutPercent = GetGapOutPercent(options,
+                        eventsByController.Select(controller => controller[approach.ProtectedPhaseNumber]));
 
                 return result;
             }
@@ -179,13 +165,46 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
             options.EndMinute = endMinute;
         }
 
+        private async Task<ILookup<int, IndianaEvent>[]> ReadGapOutEvents(
+            LeftTurnGapReportOptions options, HashSet<int> protectedPhases, CancellationToken cancelToken)
+        {
+            // Read pre-range events to establish the green already active at the report boundary.
+            var archiveStart = options.Start >= DateTime.MinValue.AddDays(1)
+                ? options.Start.AddDays(-1)
+                : DateTime.MinValue;
+            var eventsByDevice = new Dictionary<int, List<IndianaEvent>>();
+            try
+            {
+                await foreach (var archive in controllerEventLogRepository
+                    .GetData<IndianaEvent>(options.LocationIdentifier, archiveStart, options.End)
+                    .WithCancellation(cancelToken))
+                {
+                    if (!eventsByDevice.TryGetValue(archive.DeviceId, out var events))
+                        eventsByDevice.Add(archive.DeviceId, events = new List<IndianaEvent>());
+
+                    events.AddRange(archive.Data.Where(e => e.Timestamp >= archiveStart && e.Timestamp < options.End
+                        && protectedPhases.Contains(e.EventParam) && IsGapOutPhaseEvent(e)));
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                cancelToken.ThrowIfCancellationRequested();
+                logger.LogWarning(exception, "Gap-out percentage unavailable for location {LocationIdentifier} from {Start} to {End}.",
+                    options.LocationIdentifier, options.Start, options.End);
+                return [];
+            }
+
+            return eventsByDevice.Values.Select(events => events.OrderBy(e => e.Timestamp).ThenBy(e => e.EventCode)
+                .ToLookup(e => (int)e.EventParam)).ToArray();
+        }
+
         private static bool IsGapOutPhaseEvent(IndianaEvent phaseEvent) =>
             (IndianaEnumerations)phaseEvent.EventCode is IndianaEnumerations.PhaseBeginGreen
                 or IndianaEnumerations.PhaseGapOut or IndianaEnumerations.PhaseMaxOut or IndianaEnumerations.PhaseForceOff
                 or IndianaEnumerations.PhaseGreenTermination or IndianaEnumerations.PhaseBeginYellowChange
                 or IndianaEnumerations.PhaseInactive;
 
-        private static double? GetGapOutPercent(LeftTurnGapReportOptions options, IEnumerable<IndianaEvent> phaseEvents)
+        private static double? GetGapOutPercent(LeftTurnGapReportOptions options, IEnumerable<IEnumerable<IndianaEvent>> controllerStreams)
         {
             var fullDay = options.Get24HourPeriod && !options.GetAMPMPeakHour && !options.GetAMPMPeakPeriod;
             var startTime = fullDay ? TimeSpan.Zero : new TimeSpan(options.StartHour ?? 0, options.StartMinute ?? 0, 0);
@@ -208,10 +227,26 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                     || time < endTime && options.DaysOfWeek.Contains((day + 6) % 7);
             }
 
-            var greenActive = false;
-            IndianaEnumerations? reason = null;
             var classifiedCount = 0;
             var gapOutCount = 0;
+            foreach (var (timestamp, reason) in controllerStreams.SelectMany(GetClassifiedTerminations))
+            {
+                if (!InWindow(timestamp))
+                    continue;
+
+                classifiedCount++;
+                if (reason == IndianaEnumerations.PhaseGapOut)
+                    gapOutCount++;
+            }
+
+            return classifiedCount > 0 ? 100d * gapOutCount / classifiedCount : null;
+        }
+
+        private static IEnumerable<(DateTime Timestamp, IndianaEnumerations Reason)> GetClassifiedTerminations(
+            IEnumerable<IndianaEvent> phaseEvents)
+        {
+            var greenActive = false;
+            IndianaEnumerations? reason = null;
             foreach (var phaseEvent in phaseEvents)
             {
                 var code = (IndianaEnumerations)phaseEvent.EventCode;
@@ -230,12 +265,8 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                     case IndianaEnumerations.PhaseGreenTermination:
                     case IndianaEnumerations.PhaseBeginYellowChange:
                         // Either event can close the green. When both are logged, count it once.
-                        if (greenActive && reason.HasValue && InWindow(phaseEvent.Timestamp))
-                        {
-                            classifiedCount++;
-                            if (reason == IndianaEnumerations.PhaseGapOut)
-                                gapOutCount++;
-                        }
+                        if (greenActive && reason.HasValue)
+                            yield return (phaseEvent.Timestamp, reason.Value);
                         greenActive = false;
                         break;
                     case IndianaEnumerations.PhaseInactive:
@@ -245,8 +276,6 @@ namespace Utah.Udot.Atspm.ReportApi.ReportServices
                         break;
                 }
             }
-
-            return classifiedCount > 0 ? 100d * gapOutCount / classifiedCount : null;
         }
 
         private async Task<LeftTurnGapReportResult> GetApproachResult(LeftTurnGapReportOptions options, Approach approach)
