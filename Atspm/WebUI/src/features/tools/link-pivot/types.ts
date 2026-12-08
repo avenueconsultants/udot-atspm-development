@@ -56,15 +56,9 @@ export interface AdjustmentDto {
   linkNumber: number
   locationIdentifier: string
   location: string
-  delta: number
-  existingOffset: number
-  adjustment: number
-}
-
-export interface TransformedAdjustmentDto extends AdjustmentDto {
-  editLinkData: number
-  newOffset: number
-  index: number
+  delta: number | null
+  existingOffset: number | null
+  adjustment: number | null
 }
 
 export interface ApproachLinksDto {
@@ -74,34 +68,34 @@ export interface ApproachLinksDto {
   downstreamLocationIdentifier: string
   downstreamLocation: string
   downstreamApproachDirection: string
-  paogUpstreamBefore: number
-  paogUpstreamPredicted: number
-  paogDownstreamBefore: number
-  paogDownstreamPredicted: number
-  aogUpstreamBefore: number
-  aogUpstreamPredicted: number
-  aogDownstreamBefore: number
-  aogDownstreamPredicted: number
-  delta: number
+  paogUpstreamBefore: number | null
+  paogUpstreamPredicted: number | null
+  paogDownstreamBefore: number | null
+  paogDownstreamPredicted: number | null
+  aogUpstreamBefore: number | null
+  aogUpstreamPredicted: number | null
+  aogDownstreamBefore: number | null
+  aogDownstreamPredicted: number | null
+  delta: number | null
   resultChartLocation: null
   upstreamCombinedLocation: string
   downstreamCombinedLocation: string
-  aogTotalBefore: number
-  pAogTotalBefore: number
-  aogTotalPredicted: number
-  pAogTotalPredicted: number
-  totalChartExisting: number
-  totalChartPositiveChange: number
-  totalChartNegativeChange: number
-  totalChartRemaining: number
-  upstreamChartExisting: number
-  upstreamChartPositiveChange: number
-  upstreamChartNegativeChange: number
-  upstreamChartRemaining: number
-  downstreamChartExisting: number
-  downstreamChartPositiveChange: number
-  downstreamChartNegativeChange: number
-  downstreamChartRemaining: number
+  aogTotalBefore: number | null
+  pAogTotalBefore: number | null
+  aogTotalPredicted: number | null
+  pAogTotalPredicted: number | null
+  totalChartExisting: number | null
+  totalChartPositiveChange: number | null
+  totalChartNegativeChange: number | null
+  totalChartRemaining: number | null
+  upstreamChartExisting: number | null
+  upstreamChartPositiveChange: number | null
+  upstreamChartNegativeChange: number | null
+  upstreamChartRemaining: number | null
+  downstreamChartExisting: number | null
+  downstreamChartPositiveChange: number | null
+  downstreamChartNegativeChange: number | null
+  downstreamChartRemaining: number | null
   totalChartName: string
   upstreamChartName: string
   downstreamChartName: string
@@ -109,30 +103,30 @@ export interface ApproachLinksDto {
 }
 
 export interface CorridorSummary {
-  totalAogDownstreamBefore: number
-  totalPaogDownstreamBefore: number
-  totalAogDownstreamPredicted: number
-  totalPaogDownstreamPredicted: number
-  totalAogUpstreamBefore: number
-  totalPaogUpstreamBefore: number
-  totalAogUpstreamPredicted: number
-  totalPaogUpstreamPredicted: number
-  totalAogBefore: number
-  totalPaogBefore: number
-  totalAogPredicted: number
-  totalPaogPredicted: number
-  totalChartExisting: number
-  totalChartPositiveChange: number
-  totalChartNegativeChange: number
-  totalChartRemaining: number
-  totalUpstreamChartExisting: number
-  totalUpstreamChartPositiveChange: number
-  totalUpstreamChartNegativeChange: number
-  totalUpstreamChartRemaining: number
-  totalDownstreamChartExisting: number
-  totalDownstreamChartPositiveChange: number
-  totalDownstreamChartNegativeChange: number
-  totalDownstreamChartRemaining: number
+  totalAogDownstreamBefore: number | null
+  totalPaogDownstreamBefore: number | null
+  totalAogDownstreamPredicted: number | null
+  totalPaogDownstreamPredicted: number | null
+  totalAogUpstreamBefore: number | null
+  totalPaogUpstreamBefore: number | null
+  totalAogUpstreamPredicted: number | null
+  totalPaogUpstreamPredicted: number | null
+  totalAogBefore: number | null
+  totalPaogBefore: number | null
+  totalAogPredicted: number | null
+  totalPaogPredicted: number | null
+  totalChartExisting: number | null
+  totalChartPositiveChange: number | null
+  totalChartNegativeChange: number | null
+  totalChartRemaining: number | null
+  totalUpstreamChartExisting: number | null
+  totalUpstreamChartPositiveChange: number | null
+  totalUpstreamChartNegativeChange: number | null
+  totalUpstreamChartRemaining: number | null
+  totalDownstreamChartExisting: number | null
+  totalDownstreamChartPositiveChange: number | null
+  totalDownstreamChartNegativeChange: number | null
+  totalDownstreamChartRemaining: number | null
 }
 
 export interface RawLinkPivotData extends CorridorSummary {
@@ -151,21 +145,21 @@ export interface RawLinkPivotPcdData
 
 export interface RawExistingPcdData {
   existingTotalAOG: number
-  existingTotalPAOG: number
+  existingTotalPAOG: number | null
   existingVolume: number
   pcdExisting: RawPurdueCoordinationDiagramData[]
 }
 
 export interface RawPredictedPcdData {
   predictedTotalAOG: number
-  predictedTotalPAOG: number
+  predictedTotalPAOG: number | null
   predictedVolume: number
   pcdPredicted: RawPurdueCoordinationDiagramData[]
 }
 
 export interface RawLpPcdData {
   totalAog: number
-  totalPAog: number
+  totalPAog: number | null
   volume: number
   pcd: RawPurdueCoordinationDiagramData[]
 }
