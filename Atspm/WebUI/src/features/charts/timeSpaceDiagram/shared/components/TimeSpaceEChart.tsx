@@ -1,5 +1,6 @@
 import { TimeSpaceChartHeader } from '@/features/charts/timeSpaceDiagram/renderer/components/TimeSpaceChartHeader'
 import {
+  TimeSpaceGreenStartOverlay,
   TimeSpaceLocationToggleOverlay,
   TimeSpaceOffsetResetOverlay,
   TimeSpaceStickyBottomAxisOverlay,
@@ -17,9 +18,11 @@ import {
 } from '@/features/charts/timeSpaceDiagram/renderer/types/timeSpaceRenderer.types'
 import { buildTimeSpaceExportOption } from '@/features/charts/timeSpaceDiagram/renderer/utils/timeSpaceChartExport'
 import {
+  buildGreenStartInfoButtons,
   buildLocationToggleButtons,
   buildOffsetResetButtons,
   getGridRect,
+  type GreenStartInfoButton,
   type LocationToggleButton,
   type OffsetResetButton,
 } from '@/features/charts/timeSpaceDiagram/renderer/utils/timeSpaceChartGeometry'
@@ -60,7 +63,6 @@ import {
   CYCLE_LABEL_SERIES_ID_PREFIX,
   TIME_SPACE_CYCLE_LABEL_CARD_LAYOUT,
 } from '@/features/charts/timeSpaceDiagram/shared/transformers/timeSpaceTransformerBase'
-import type { ECharts, EChartsOption, SeriesOption } from 'echarts'
 import { init } from 'echarts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GpxChartTrack } from '../gpxRoutePlacement'
@@ -149,6 +151,9 @@ export default function TimeSpaceEChart(prop: TimeSpaceChartProps) {
   >([])
   const [offsetResetButtons, setOffsetResetButtons] = useState<
     OffsetResetButton[]
+  >([])
+  const [greenStartInfoButtons, setGreenStartInfoButtons] = useState<
+    GreenStartInfoButton[]
   >([])
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [isGuideCollapsed, setIsGuideCollapsed] = useState(false)
@@ -313,12 +318,20 @@ export default function TimeSpaceEChart(prop: TimeSpaceChartProps) {
     [defaultStyledSidebarOption]
   )
   const baseHeight = getCssLength(style?.height)
+  const hasAverageCards = getOptionSeries(option).some((series) =>
+    Array.isArray((series as { greenStartDetails?: unknown }).greenStartDetails)
+  )
+  // The average layout budgets space for the plot's cards independently of the sticky header.
+  const heightIncludingHeader =
+    baseHeight && hasAverageCards
+      ? `calc(${baseHeight} + ${headerHeight + CHART_CONTENT_PADDING * 2}px)`
+      : baseHeight
   const fullscreenViewportHeight = '100vh'
-  const fullscreenContentHeight = baseHeight
-    ? `max(${baseHeight}, ${fullscreenViewportHeight})`
+  const fullscreenContentHeight = heightIncludingHeader
+    ? `max(${heightIncludingHeader}, ${fullscreenViewportHeight})`
     : fullscreenViewportHeight
-  const fullscreenChartBodyHeight = baseHeight
-    ? `calc(${baseHeight} - ${headerHeight}px)`
+  const fullscreenChartBodyHeight = heightIncludingHeader
+    ? `calc(${heightIncludingHeader} - ${headerHeight}px)`
     : undefined
   const guideTopOffset = headerHeight
   const guideMaxHeight = isFullscreen
@@ -568,6 +581,7 @@ export default function TimeSpaceEChart(prop: TimeSpaceChartProps) {
   useEffect(() => {
     if (!chart || !renderedOption) {
       setOffsetResetButtons([])
+      setGreenStartInfoButtons([])
       return
     }
 
@@ -575,8 +589,10 @@ export default function TimeSpaceEChart(prop: TimeSpaceChartProps) {
 
     const syncButtons = () => {
       rafId = window.requestAnimationFrame(() => {
-        setOffsetResetButtons(
-          buildOffsetResetButtons(chart, chart.getOption() as EChartsOption)
+        const currentOption = chart.getOption() as EChartsOption
+        setOffsetResetButtons(buildOffsetResetButtons(chart, currentOption))
+        setGreenStartInfoButtons(
+          buildGreenStartInfoButtons(chart, currentOption)
         )
       })
     }
@@ -933,6 +949,7 @@ export default function TimeSpaceEChart(prop: TimeSpaceChartProps) {
         width: '100%',
         height: isFullscreen ? '100vh' : '100%',
         position: 'relative',
+        isolation: 'isolate',
         overflow: isFullscreen ? 'auto' : 'visible',
         background: isFullscreen ? '#fff' : undefined,
         boxSizing: 'border-box',
@@ -944,10 +961,10 @@ export default function TimeSpaceEChart(prop: TimeSpaceChartProps) {
           width: '100%',
           height: isFullscreen
             ? fullscreenContentHeight
-            : (baseHeight ?? '100%'),
+            : (heightIncludingHeader ?? '100%'),
           minHeight: isFullscreen
             ? fullscreenContentHeight
-            : (baseHeight ?? undefined),
+            : (heightIncludingHeader ?? undefined),
           position: 'relative',
           display: 'flex',
           flexDirection: 'column',
@@ -1041,6 +1058,10 @@ export default function TimeSpaceEChart(prop: TimeSpaceChartProps) {
               <TimeSpaceOffsetResetOverlay
                 buttons={offsetResetButtons}
                 chart={chart}
+              />
+              <TimeSpaceGreenStartOverlay
+                buttons={greenStartInfoButtons}
+                containerRef={fullscreenRef}
               />
             </div>
 
