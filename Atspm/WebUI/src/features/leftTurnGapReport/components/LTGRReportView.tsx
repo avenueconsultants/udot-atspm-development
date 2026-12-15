@@ -47,7 +47,7 @@ interface LTGRData {
   volumesConsiderForStudy: boolean
   capacity: number
   demand: number
-  gapOutPercent: number
+  gapOutPercent?: number
   opposingLanes: number
   crossProductReview: boolean
   decisionBoundariesReview: boolean

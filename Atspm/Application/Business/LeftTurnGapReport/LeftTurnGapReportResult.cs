@@ -15,6 +15,8 @@
 // limitations under the License.
 #endregion
 
+using System.Text.Json.Serialization;
+
 namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
 {
     public class LeftTurnGapReportResult
@@ -44,7 +46,9 @@ namespace Utah.Udot.Atspm.Business.LeftTurnGapReport
         public double Capacity { get; set; }
         public double Demand { get; set; }
         public double VCRatio { get; set; }
-        public double GapOutPercent { get; set; }
+        /// <summary>Percentage of protected greens ending in the window with a known termination reason that gapped out.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? GapOutPercent { get; set; }
         public int OpposingLanes { get; set; }
         public bool CrossProductReview { get; set; }
         public bool DecisionBoundariesReview { get; set; }
