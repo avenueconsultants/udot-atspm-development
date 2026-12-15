@@ -25,9 +25,9 @@ using System.Reflection;
 using System.Security.Claims;
 using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data;
-using Utah.Udot.Atspm.Data.Models;
 using Utah.Udot.Atspm.Data.Models.IdentityModels;
 using Utah.Udot.Atspm.Infrastructure.Attributes;
+using Utah.Udot.ATSPM.IdentityApi.Attributes;
 using Utah.Udot.ATSPM.IdentityApi.Dto;
 using Utah.Udot.NetStandardToolkit.Common;
 
@@ -38,10 +38,11 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
     /// </summary>
     [ApiController]
     [Authorize]
+    [RejectApiKeyAuthentication]
     [ApiVersion("1.0")]
     [Route("api/[controller]")]
     [Route("api/v{version:apiVersion}/[controller]")]
-    public class ApiKeyController : ControllerBase
+    public class ApiKeyController : IdentityControllerBase
     {
         private static readonly HashSet<string> AllPermissions = typeof(AtspmAuthorization.Permissions)
             .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
@@ -66,19 +67,22 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
         }
 
         /// <summary>
-        /// Generates and stores a new API key for the authenticated user.
+        /// Generates and stores a new API key for the authenticated user or on behalf of a specified user.
         /// </summary>
         /// <param name="dto">The details for the new API key.</param>
-        /// <returns>An IActionResult containing the raw API key.</returns>
-        /// <response code="200">Returns the generated raw key. Note: This is only shown once.</response>
+        /// <returns>An <see cref="ApiKeyCreatedResponseDto"/> containing the raw API key and metadata.</returns>
+        /// <response code="200">Returns the generated raw key and metadata. Note: The plaintext key is only shown once.</response>
+        /// <response code="400">Bad request if the request body is invalid.</response>
         /// <response code="401">Unauthorized if the user identity cannot be resolved.</response>
         /// <response code="403">Forbidden if the user attempts to grant claims they do not possess.</response>
+        /// <response code="404">Not found if the specified target user does not exist.</response>
         [AuthorizePermission(AtspmAuthorization.Permissions.ApiKeysCreate, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
         [HttpPost("create")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiKeyCreatedResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Create([FromBody] CreateApiKeyDto dto)
         {
             if (dto == null)
@@ -90,16 +94,30 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
                 );
             }
 
-            var validationResult = ValidateCreateRequest(dto);
-            if (validationResult != null) return validationResult;
+            var currentUserId = _userManager.GetUserId(User);
+            if (currentUserId == null) return Unauthorized();
 
-            var userId = _userManager.GetUserId(User);
-            if (userId == null) return Unauthorized();
+            string ownerId;
+            if (dto.UserId.HasValue)
+            {
+                ownerId = dto.UserId.Value.ToString();
+                var targetUser = await _userManager.FindByIdAsync(ownerId);
+                if (targetUser == null)
+                {
+                    return Problem(
+                        detail: $"Target user with ID '{ownerId}' was not found.",
+                        statusCode: StatusCodes.Status404NotFound,
+                        title: "User Not Found"
+                    );
+                }
+            }
+            else
+            {
+                ownerId = currentUserId;
+            }
 
-            var requestedClaims = dto.Claims
-                .Select(c => c.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var requestedClaims = dto.Claims?.ToList() ?? new List<string>();
+            var isGlobalAdmin = User.HasClaim(c => c.Type == ClaimTypes.Role && c.Value == "Admin");
 
             var isGlobalAdmin = IsGlobalAdmin(User);
 
@@ -124,7 +142,7 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
             {
                 Name = dto.Name.Trim(),
                 KeyHash = hash,
-                OwnerId = userId,
+                OwnerId = ownerId,
                 ExpiresAt = dto.ExpiresAt,
                 IsRevoked = false,
                 Claims = requestedClaims.Select(r => new ApiKeyClaim
@@ -137,23 +155,24 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
             _context.ApiKeys.Add(apiKey);
             await _context.SaveChangesAsync();
 
-            return Ok(new
-            {
-                Key = rawKey,
-                Message = "Copy this key now. For security reasons, it cannot be retrieved again."
-            });
+            return Ok(new ApiKeyCreatedResponseDto(
+                apiKey.Name,
+                rawKey,
+                apiKey.CreatedAt,
+                apiKey.ExpiresAt
+            ));
         }
 
         /// <summary>
         /// Retrieves API keys visible to the authenticated user.
         /// </summary>
-        /// <returns>A list of API key metadata.</returns>
+        /// <returns>A list of API key summaries.</returns>
         /// <response code="200">Returns the list of keys associated with the user.</response>
         /// <response code="401">Unauthorized if the user identity cannot be resolved.</response>
         /// <response code="403">Forbidden if the user lacks the required view permission.</response>
         [AuthorizePermission(AtspmAuthorization.Permissions.ApiKeysView, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
         [HttpGet("my-keys")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(IEnumerable<ApiKeySummaryDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<IActionResult> GetMyKeys()
@@ -161,36 +180,9 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
             var userId = _userManager.GetUserId(User);
             if (userId == null) return Unauthorized();
 
-            var isGlobalAdmin = IsGlobalAdmin(User);
-
-            var query = _context.ApiKeys
-                .Include(k => k.Claims)
-                .AsNoTracking();
-
-            if (!isGlobalAdmin)
-            {
-                query = query.Where(k => k.OwnerId == userId);
-            }
-
-            var keys = await query
-                .OrderByDescending(k => k.CreatedAt)
-                .ToListAsync();
-
-            var ownerIds = keys
-                .Select(k => k.OwnerId)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Distinct()
-                .ToList();
-
-            var owners = await _context.Users
-                .Where(u => ownerIds.Contains(u.Id))
-                .Select(u => new
-                {
-                    u.Id,
-                    u.Email,
-                    u.FirstName,
-                    u.LastName
-                })
+            var keys = await _context.ApiKeys
+                .Where(k => k.OwnerId == userId && !k.IsRevoked)
+                .Select(k => new ApiKeySummaryDto(k.Id, k.Name, k.CreatedAt, k.ExpiresAt))
                 .ToListAsync();
 
             var ownerById = owners.ToDictionary(u => u.Id);
@@ -221,20 +213,27 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
         /// <summary>
         /// Retrieves all active, non-revoked API keys in the system.
         /// </summary>
-        /// <returns>A list of all API key metadata.</returns>
+        /// <returns>A list of all API key details, including assigned claims.</returns>
         /// <response code="200">Returns the complete list of system keys.</response>
         /// <response code="401">Unauthorized if the user identity cannot be resolved.</response>
         /// <response code="403">Forbidden if the user lacks global view permissions.</response>
-        [AuthorizePermission(AtspmAuthorization.Permissions.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+        [Authorize(Policy = AtspmAuthorization.Roles.Admin, AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
         [HttpGet("all-keys")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(IEnumerable<ApiKeyDetailDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<IActionResult> GetAllKeys()
         {
             var keys = await _context.ApiKeys
                 .Where(k => !k.IsRevoked)
-                .Select(k => new { k.Id, k.Name, k.OwnerId, k.CreatedAt, k.ExpiresAt })
+                .Select(k => new ApiKeyDetailDto(
+                    k.Id,
+                    k.Name,
+                    k.OwnerId,
+                    k.CreatedAt,
+                    k.ExpiresAt,
+                    k.Claims.Select(c => c.Value)
+                ))
                 .ToListAsync();
 
             return Ok(keys);
@@ -262,11 +261,10 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
             var userId = _userManager.GetUserId(User);
             if (userId == null) return Unauthorized();
 
-            var query = _context.ApiKeys.AsQueryable();
-            if (!IsGlobalAdmin(User))
-            {
-                query = query.Where(k => k.OwnerId == userId);
-            }
+            var isGlobalAdmin = User.HasClaim(c => c.Type == ClaimTypes.Role && c.Value == "Admin");
+
+            var apiKey = await _context.ApiKeys
+                .FirstOrDefaultAsync(k => k.Id == id && (isGlobalAdmin || k.OwnerId == userId));
 
             var apiKey = await query.FirstOrDefaultAsync(k => k.Id == id);
 
