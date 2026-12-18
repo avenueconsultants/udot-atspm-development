@@ -317,6 +317,13 @@ namespace Utah.Udot.Atspm.Data.Models.MeasureOptions
 
     public class TurningMovementCountsOptions : MeasureOptionsBase, IBinSize, IValidatableObject
     {
+        public string CountSource { get; set; } = "EventLogs";
+        public string ReportView { get; set; } = "Detailed";
+        public int[] IncludedDaysOfWeek { get; set; } = [0, 1, 2, 3, 4, 5, 6];
+        public string? Direction { get; set; }
+        public string? LaneType { get; set; }
+        public string? MovementType { get; set; }
+
         [Range(1, 60)]
         public int BinSize { get; set; }
         public bool CombineThruRight { get; set; }
@@ -324,6 +331,16 @@ namespace Utah.Udot.Atspm.Data.Models.MeasureOptions
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
+            if (CountSource is not ("EventLogs" or "DetectorAggregates"))
+                yield return new ValidationResult("Choose event logs or detector aggregates.");
+            if (ReportView is not ("Detailed" or "Monthly"))
+                yield return new ValidationResult("Choose detailed counts or a monthly summary.");
+            if (IncludedDaysOfWeek == null || IncludedDaysOfWeek.Length == 0 || IncludedDaysOfWeek.Any(d => d < 0 || d > 6))
+                yield return new ValidationResult("Choose one or more days from Sunday (0) to Saturday (6).");
+            if (CountSource == "DetectorAggregates" && (BinSize is not (15 or 30 or 60)
+                || Start.Ticks % TimeSpan.FromMinutes(15).Ticks != 0 || End.Ticks % TimeSpan.FromMinutes(15).Ticks != 0))
+                yield return new ValidationResult("Aggregates require quarter-hour boundaries and 15, 30 or 60 minute bins.");
+
             if (BinSize > 0 && 60 % BinSize != 0)
                 yield return new ValidationResult("Bin size must divide evenly into 60 minutes.", new[] { nameof(BinSize) });
 

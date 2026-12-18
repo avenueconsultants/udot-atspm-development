@@ -10198,9 +10198,186 @@
         },
         "additionalProperties": false
       },
+      "MovementKey": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string"
+          },
+          "laneType": {
+            "type": "string"
+          },
+          "movementType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "laneType",
+          "movementType"
+        ],
+        "additionalProperties": false
+      },
+      "MovementCoverage": {
+        "type": "object",
+        "properties": {
+          "movement": {
+            "$ref": "#/components/schemas/MovementKey"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "movement",
+          "start",
+          "end",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "MovementDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coveredQuarters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "observedVolume": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "volume": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "peakStarts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "peakVolume": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "peakHourFactor": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "coveredQuarters",
+          "observedVolume",
+          "volume",
+          "peakStarts",
+          "peakVolume",
+          "peakHourFactor",
+          "reasons"
+        ],
+        "additionalProperties": false
+      },
+      "MovementMonth": {
+        "type": "object",
+        "properties": {
+          "movement": {
+            "$ref": "#/components/schemas/MovementKey"
+          },
+          "month": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shortened": {
+            "type": "boolean"
+          },
+          "completeDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "busiestDay": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "highestHour": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementDay"
+            }
+          }
+        },
+        "required": [
+          "movement",
+          "month",
+          "shortened",
+          "completeDays",
+          "busiestDay",
+          "highestHour",
+          "days"
+        ],
+        "additionalProperties": false
+      },
       "TurningMovementCountsOptions": {
         "type": "object",
         "properties": {
+          "countSource": {
+            "type": "string",
+            "enum": [
+              "EventLogs",
+              "DetectorAggregates"
+            ]
+          },
+          "reportView": {
+            "type": "string",
+            "enum": [
+              "Detailed",
+              "Monthly"
+            ]
+          },
+          "includedDaysOfWeek": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "direction": {
+            "type": "string"
+          },
+          "laneType": {
+            "type": "string"
+          },
+          "movementType": {
+            "type": "string"
+          },
           "locationIdentifier": {
             "type": "string",
             "nullable": true
@@ -10233,6 +10410,30 @@
       "TurningMovementCountsResult": {
         "type": "object",
         "properties": {
+          "executedOptions": {
+            "$ref": "#/components/schemas/TurningMovementCountsOptions"
+          },
+          "timingBasis": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementMonth"
+            }
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementCoverage"
+            }
+          },
           "charts": {
             "type": "array",
             "items": {

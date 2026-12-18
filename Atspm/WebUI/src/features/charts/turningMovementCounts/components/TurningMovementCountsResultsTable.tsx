@@ -27,6 +27,7 @@ interface HeaderRow2Cell {
 }
 
 interface TurningMovementCountsResultsTableProps {
+  highlight?: string
   headerRow1: HeaderRow1Cell[]
   headerRow2: HeaderRow2Cell[]
   rows: TableRowT[]
@@ -46,6 +47,7 @@ interface TurningMovementCountsResultsTableProps {
 const HEADER_ROW_1_HEIGHT_PX = 40
 
 export default function TurningMovementCountsResultsTable({
+  highlight,
   headerRow1,
   headerRow2,
   rows,
@@ -98,6 +100,12 @@ export default function TurningMovementCountsResultsTable({
   ) =>
     allRows.map((row, ri) => {
       const isFooter = row[0] === 'Total'
+      const minute = (time: string) =>
+        Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+      const offset = highlight
+        ? minute(String(row[0])) - minute(highlight.slice(11))
+        : NaN
+      const highlighted = allRows === rows && offset >= 0 && offset < 60
       return (
         <TableRow
           key={ri}
@@ -115,7 +123,11 @@ export default function TurningMovementCountsResultsTable({
           {row?.map((cell, ci) => (
             <TableCell
               key={ci}
-              sx={cellStyle(ci, activeDirTotalIdx, activeBinTotalIdx)}
+              sx={
+                highlighted
+                  ? { backgroundColor: 'warning.light' }
+                  : cellStyle(ci, activeDirTotalIdx, activeBinTotalIdx)
+              }
               align={ci === 0 ? 'left' : 'right'}
             >
               {typeof cell === 'number' ? cell.toLocaleString() : cell}
@@ -202,7 +214,7 @@ export default function TurningMovementCountsResultsTable({
                   fontWeight: 500,
                 }}
               >
-                Peak Hour{' '}
+                Intersection Vehicle Peak Hour{' '}
                 {peakHour.peakHourFactor != null
                   ? `(PHF = ${peakHour.peakHourFactor.toFixed(2)})`
                   : null}

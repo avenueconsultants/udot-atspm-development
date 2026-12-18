@@ -2425,7 +2425,69 @@ export interface TurningMovementCountsLanesResult {
   laneUtilizationFactor?: number | null
 }
 
+export interface MovementKey {
+  direction: string
+  laneType: string
+  movementType: string
+}
+
+export interface MovementCoverage {
+  movement: MovementKey
+  start: string
+  end: string
+  reason: string
+}
+
+export interface MovementDay {
+  peakHourFactors?: number[]
+  date: string
+  coveredQuarters: number
+  observedVolume: number
+  /** @nullable */
+  volume: number | null
+  peakStarts: string[]
+  /** @nullable */
+  peakVolume: number | null
+  /** @nullable */
+  peakHourFactor: number | null
+  reasons: string[]
+}
+
+export interface MovementMonth {
+  movement: MovementKey
+  month: string
+  shortened: boolean
+  completeDays: number
+  /** @nullable */
+  busiestDay: string | null
+  /** @nullable */
+  highestHour: string | null
+  days: MovementDay[]
+}
+
+export type TurningMovementCountsOptionsCountSource =
+  (typeof TurningMovementCountsOptionsCountSource)[keyof typeof TurningMovementCountsOptionsCountSource]
+
+export const TurningMovementCountsOptionsCountSource = {
+  EventLogs: 'EventLogs',
+  DetectorAggregates: 'DetectorAggregates',
+} as const
+
+export type TurningMovementCountsOptionsReportView =
+  (typeof TurningMovementCountsOptionsReportView)[keyof typeof TurningMovementCountsOptionsReportView]
+
+export const TurningMovementCountsOptionsReportView = {
+  Detailed: 'Detailed',
+  Monthly: 'Monthly',
+} as const
+
 export interface TurningMovementCountsOptions {
+  countSource?: TurningMovementCountsOptionsCountSource
+  reportView?: TurningMovementCountsOptionsReportView
+  includedDaysOfWeek?: number[]
+  direction?: string
+  laneType?: string
+  movementType?: string
   /** @nullable */
   locationIdentifier?: string | null
   start?: string
@@ -2440,6 +2502,11 @@ export interface TurningMovementCountsOptions {
 }
 
 export interface TurningMovementCountsResult {
+  executedOptions?: TurningMovementCountsOptions
+  timingBasis?: string
+  warnings?: string[]
+  months?: MovementMonth[]
+  coverage?: MovementCoverage[]
   /** @nullable */
   charts?: TurningMovementCountsLanesResult[] | null
   /** @nullable */

@@ -12,12 +12,14 @@ interface BinSizeProps {
   value: string
   handleChange: (event: SelectChangeEvent<string>) => void
   id?: string
+  aggregate?: boolean
 }
 
 export const BinSizeDropdown = ({
   value,
   handleChange,
   id = 'bin-size',
+  aggregate,
 }: BinSizeProps) => {
   const labelId = `${id}-label`
   return (
@@ -43,8 +45,9 @@ export const BinSizeDropdown = ({
             sx={{ width: '60px' }}
             inputProps={{ id: labelId }}
           >
-            <MenuItem value={5}>5</MenuItem>
+            {!aggregate && <MenuItem value={5}>5</MenuItem>}
             <MenuItem value={15}>15</MenuItem>
+            {aggregate && <MenuItem value={30}>30</MenuItem>}
             <MenuItem value={60}>60</MenuItem>
           </Select>
         </FormControl>

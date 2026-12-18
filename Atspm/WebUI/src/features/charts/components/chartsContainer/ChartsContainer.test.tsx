@@ -2,7 +2,7 @@ import { useCharts } from '@/features/charts/api'
 import { ChartType } from '@/features/charts/common/types'
 import TurningMovementCountsTable from '@/features/charts/turningMovementCounts/components/TurningMovementCountsTable'
 import '@testing-library/jest-dom'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import ChartsContainer from './ChartsContainer'
 
@@ -163,4 +163,140 @@ it('shows the no-data message without a zero-filled results table', () => {
     'No data available for the selected time range.'
   )
   expect(TurningMovementCountsTable).not.toHaveBeenCalled()
+})
+
+it('opens a winning local day with the executed options and returns to the monthly range', () => {
+  const start = new Date(2025, 1, 1)
+  const end = new Date(2025, 2, 1)
+  const date = '2025-02-08T00:00:00'
+  const options = {
+    reportView: 'Monthly' as const,
+    countSource: 'DetectorAggregates' as const,
+    binSize: 15,
+    includedDaysOfWeek: [6],
+    combineThruRight: true,
+  }
+  setQuery({
+    data: {
+      type: ChartType.TurningMovementCounts,
+      data: {
+        charts: [],
+        table: [],
+        labels: { columnGroups: [], flatColumns: [] },
+        history: {
+          executedOptions: options,
+          months: [
+            {
+              month: '2025-02-01T00:00:00',
+              shortened: false,
+              completeDays: 1,
+              busiestDay: date,
+              highestHour: date,
+              movement: {
+                direction: 'Eastbound',
+                movementType: 'Thru',
+                laneType: 'Vehicle',
+              },
+              days: [
+                {
+                  date,
+                  coveredQuarters: 96,
+                  volume: 100,
+                  observedVolume: 100,
+                  peakStarts: [date],
+                  peakVolume: 10,
+                  peakHourFactor: 0.5,
+                  reasons: [],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  })
+  render(
+    <ChartsContainer
+      location="X"
+      chartType={ChartType.TurningMovementCounts}
+      startDateTime={start}
+      endDateTime={end}
+      options={options}
+    />
+  )
+  fireEvent.click(screen.getAllByRole('button', { name: 'Sat 2025-02-08' })[0])
+  const latest = () =>
+    jest.mocked(useCharts).mock.calls.at(-1)?.[0].chartOptions
+  expect(latest()).toMatchObject({
+    ...options,
+    reportView: 'Detailed',
+    start: new Date(2025, 1, 8),
+    end: new Date(2025, 1, 9),
+  })
+  fireEvent.click(screen.getByText('Back to monthly summary'))
+  expect(latest()).toMatchObject({ ...options, start, end })
+})
+
+it('requests only the displayed detailed day, skips excluded dates and clips the range', () => {
+  setQuery({})
+  const options = {
+    reportView: 'Detailed' as const,
+    countSource: 'DetectorAggregates' as const,
+    includedDaysOfWeek: [6],
+    binSize: 15,
+  }
+  const start = new Date(2026, 6, 4, 9)
+  const end = new Date(2026, 6, 18, 18)
+  render(
+    <ChartsContainer
+      location="8158"
+      chartType={ChartType.TurningMovementCounts}
+      startDateTime={start}
+      endDateTime={end}
+      options={options}
+    />
+  )
+  const latest = () => jest.mocked(useCharts).mock.calls.at(-1)?.[0]
+  expect(latest()?.chartOptions).toMatchObject({
+    ...options,
+    start,
+    end: new Date(2026, 6, 5),
+  })
+  expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  expect(latest()?.config).toMatchObject({ enabled: true, cacheTime: 0 })
+  expect(latest()?.chartOptions).toMatchObject({
+    ...options,
+    start: new Date(2026, 6, 11),
+    end: new Date(2026, 6, 12),
+  })
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } })
+  expect(latest()?.chartOptions).toMatchObject({
+    ...options,
+    start: new Date(2026, 6, 18),
+    end,
+  })
+  expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
+})
+
+it('keeps a five-month selection but requests one log day, excluding the ending midnight', () => {
+  setQuery({})
+  render(
+    <ChartsContainer
+      location="8158"
+      chartType={ChartType.TurningMovementCounts}
+      startDateTime={new Date(2026, 4, 1)}
+      endDateTime={new Date(2026, 9, 1)}
+      options={{ binSize: 15, countSource: 'EventLogs' }}
+    />
+  )
+  expect(screen.getByText('Day 1 of 153')).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '152' } })
+  expect(
+    jest.mocked(useCharts).mock.calls.at(-1)?.[0].chartOptions
+  ).toMatchObject({
+    countSource: 'EventLogs',
+    start: new Date(2026, 8, 30),
+    end: new Date(2026, 9, 1),
+  })
 })

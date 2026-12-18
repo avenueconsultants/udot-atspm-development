@@ -7,6 +7,9 @@ import SelectDateTime from '@/components/selectTimeSpan'
 import { ChartOptions, ChartType } from '@/features/charts/common/types'
 import ChartsContainer from '@/features/charts/components/chartsContainer'
 import SelectChart from '@/features/charts/components/selectChart'
+import HistoryControls from '@/features/charts/turningMovementCounts/components/HistoryControls'
+import { initialHistory } from '@/features/charts/turningMovementCounts/history'
+import { useDayAvailability } from '@/features/dataAvailability/useDayAvailability'
 import { useLatestVersionOfAllLocations } from '@/features/locations/api'
 import LocationsConfigContainer from '@/features/locations/components/locationConfigContainer'
 import SelectLocation from '@/features/locations/components/selectLocation'
@@ -42,7 +45,9 @@ const PerformanceMeasures = () => {
     endOfWeek(endOfMonth(startOfToday()))
   )
   const [chartType, setChartType] = useState<ChartType | null>(null)
-  const [chartOptions, setChartOptions] = useState<Partial<ChartOptions>>()
+  const [chartOptions, setChartOptions] = useState<Partial<ChartOptions>>({})
+  const [history, setHistory] = useState(initialHistory)
+  const tmc = chartType === ChartType.TurningMovementCounts
   const [startDateTime, setStartDateTime] = useState(startOfToday())
   const [endDateTime, setEndDateTime] = useState(startOfTomorrow())
 
@@ -55,13 +60,55 @@ const PerformanceMeasures = () => {
     if (locationParam && !locationsData?.value?.length) return
 
     const chartTypeParam = searchParams.get('chartType')
+    if (chartTypeParam === ChartType.TurningMovementCounts) {
+      const days = searchParams
+        .getAll('includedDaysOfWeek')
+        .map(Number)
+        .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+      setHistory({
+        countSource:
+          searchParams.get('countSource') === 'DetectorAggregates'
+            ? 'DetectorAggregates'
+            : 'EventLogs',
+        reportView:
+          searchParams.get('reportView') === 'Monthly' ? 'Monthly' : 'Detailed',
+        includedDaysOfWeek: days.length
+          ? days
+          : initialHistory.includedDaysOfWeek,
+        direction: searchParams.get('direction') || '',
+        movementType: searchParams.get('movementType') || '',
+        laneType: searchParams.get('laneType') || '',
+      })
+    }
     if (chartTypeParam) setChartType(chartTypeParam as ChartType)
 
     if (locationParam) {
       const matchedLocation = locationsData?.value?.find(
         (loc) => loc.locationIdentifier === locationParam
       )
-      if (matchedLocation) setLocation(matchedLocation)
+      if (matchedLocation) {
+        const {
+          id,
+          locationIdentifier,
+          latitude,
+          longitude,
+          primaryName,
+          secondaryName,
+          charts,
+          chartEnabled,
+        } = matchedLocation
+        const selected = {
+          id: Number(id),
+          locationIdentifier,
+          latitude,
+          longitude,
+          primaryName,
+          secondaryName,
+          charts,
+          chartEnabled,
+        }
+        setLocation(selected)
+      }
     }
 
     const startParam = searchParams.get('start')
@@ -101,8 +148,26 @@ const PerformanceMeasures = () => {
     }
   }, [location, chartType, searchParams])
 
+  const identifiers = useMemo(
+    () =>
+      tmc && location?.locationIdentifier ? [location.locationIdentifier] : [],
+    [tmc, location?.locationIdentifier]
+  )
+  const availability = useDayAvailability(
+    identifiers,
+    calendarStartDate,
+    calendarEndDate,
+    undefined,
+    history.countSource === 'DetectorAggregates'
+      ? {
+          dataCategory: 'aggregation',
+          dataType: 'DetectorEventCountAggregation',
+        }
+      : { dataCategory: 'raw', dataType: 'IndianaEvent' },
+    true
+  )
   const missingDays = useMissingDays(
-    location?.locationIdentifier ?? '',
+    tmc ? '' : (location?.locationIdentifier ?? ''),
     chartType === ChartType.ApproachSpeed ? 'SpeedEvent' : 'IndianaEvent',
     'raw',
     calendarStartDate,
@@ -133,13 +198,19 @@ const PerformanceMeasures = () => {
   const locationIdentifier = location?.locationIdentifier
 
   const timespanWarning = useMemo(() => {
+    if (
+      tmc &&
+      history.reportView === 'Monthly' &&
+      differenceInMinutes(endDateTime, startDateTime) > 1440
+    )
+      return 'Long reports may take time. You can cancel a running request.'
     if (chartType !== ChartType.TimingAndActuation) return null
 
     const diffMinutes = differenceInMinutes(endDateTime, startDateTime)
     return diffMinutes > 120
       ? 'A time span of 2 hours or less is recommended for this chart.'
       : null
-  }, [chartType, startDateTime, endDateTime])
+  }, [chartType, startDateTime, endDateTime, tmc, history.reportView])
 
   const binSizeWarning = useMemo(() => {
     if (chartOptions && 'binSize' in chartOptions && chartOptions.binSize) {
@@ -188,6 +259,7 @@ const PerformanceMeasures = () => {
                 [theme.breakpoints.down('sm')]: { width: '100%' },
               }}
             >
+              {tmc && <HistoryControls value={history} onChange={setHistory} />}
               <SelectDateTime
                 startDateTime={startDateTime}
                 endDateTime={endDateTime}
@@ -195,7 +267,8 @@ const PerformanceMeasures = () => {
                 changeEndDate={handleEndDateTimeChange}
                 noCalendar={isMobileView}
                 warning={binSizeWarning ?? timespanWarning}
-                markDays={location ? missingDays : undefined}
+                dayAvailability={tmc ? availability : undefined}
+                markDays={location && !tmc ? missingDays : undefined}
                 onMonthChange={handleDateChange}
                 onChange={handleDateChange}
               />
@@ -216,7 +289,9 @@ const PerformanceMeasures = () => {
                 chartType={chartType}
                 setChartType={setChartType}
                 setChartOptions={setChartOptions}
-                chartOptions={chartOptions}
+                chartOptions={
+                  tmc ? { ...chartOptions, ...history } : chartOptions
+                }
                 location={location}
               />
             </StyledPaper>
@@ -229,7 +304,7 @@ const PerformanceMeasures = () => {
             chartType={chartType as ChartType}
             startDateTime={startDateTime}
             endDateTime={endDateTime}
-            options={chartOptions}
+            options={tmc ? { ...chartOptions, ...history } : chartOptions}
           />
         </TabPanel>
 

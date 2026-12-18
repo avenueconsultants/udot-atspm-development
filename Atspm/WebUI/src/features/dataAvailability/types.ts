@@ -4,6 +4,7 @@ export interface CalendarDayLocationAvailability {
 }
 
 export interface CalendarDayAvailability {
+  unknown?: boolean
   date: Date
   availableLocationCount: number
   totalLocationCount: number

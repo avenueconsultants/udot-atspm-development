@@ -20,13 +20,20 @@ using Utah.Udot.Atspm.Business.Common;
 namespace Utah.Udot.Atspm.Business.TurningMovementCounts
 {
     /// <summary>
-    /// Computes peak hours on the selected bin boundaries, using minute counts for 15-minute PHF.
+    /// Computes peak hours from exact minute or quarter-hour counts.
     /// </summary>
     public static class TurningMovementCountsStatistics
     {
+        public static double Factor(int volume, int peakQuarter) =>
+            Math.Round(volume / (4.0 * peakQuarter), 2, MidpointRounding.ToEven);
+
         public static (KeyValuePair<DateTime, int>? PeakHour, double? PeakHourFactor) Calculate(
-            IReadOnlyList<DataPointForInt> minuteVolumes, DateTime start, DateTime end, int binSize)
+            IReadOnlyList<DataPointForInt> minuteVolumes, DateTime start, DateTime end, int binSize, int resolution = 1)
         {
+            if (resolution is not (1 or 15) || binSize % resolution != 0)
+                throw new ArgumentOutOfRangeException(nameof(resolution));
+            var hour = 60 / resolution;
+            var quarter = 15 / resolution;
             if (binSize <= 0 || binSize > 60 || 60 % binSize != 0)
                 throw new ArgumentOutOfRangeException(nameof(binSize));
 
@@ -45,15 +52,15 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
 
             var bestIndex = -1;
             var bestSum = 0;
-            for (var i = 0; i + 60 <= minutes.Count; i++)
+            for (var i = 0; i + hour <= minutes.Count; i++)
             {
                 var candidate = minutes[i].Timestamp;
                 if ((candidate - start).Ticks % TimeSpan.FromMinutes(binSize).Ticks != 0 ||
                     candidate.AddHours(1) > end ||
-                    minutes[i + 59].Timestamp != candidate.AddMinutes(59))
+                    minutes[i + hour - 1].Timestamp != candidate.AddMinutes(60 - resolution))
                     continue;
 
-                var count = sums[i + 60] - sums[i];
+                var count = sums[i + hour] - sums[i];
                 if (count > bestSum)
                 {
                     bestSum = count;
@@ -66,9 +73,9 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
                 return (null, null);
 
             var peakQuarter = Enumerable.Range(0, 4)
-                .Max(q => sums[bestIndex + (q + 1) * 15] - sums[bestIndex + q * 15]);
+                .Max(q => sums[bestIndex + (q + 1) * quarter] - sums[bestIndex + q * quarter]);
             return (new KeyValuePair<DateTime, int>(minutes[bestIndex].Timestamp, bestSum),
-                Math.Round(bestSum / (4.0 * peakQuarter), 2));
+                Factor(bestSum, peakQuarter));
         }
     }
 }

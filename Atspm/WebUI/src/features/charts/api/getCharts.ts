@@ -14,6 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // #endregion
+import { getTurningMovementCountsReportData } from '@/api/reports/turning-movement-counts/turning-movement-counts'
 import {
   ChartOptions,
   ChartType,
@@ -24,6 +25,7 @@ import { reportsAxios } from '@/lib/axios'
 import { ExtractFnReturnType, QueryConfig } from '@/lib/react-query'
 import { dateToTimestamp } from '@/utils/dateTime'
 import { useQuery } from 'react-query'
+import type { TurningMovementCountsChartOptions } from '../turningMovementCounts/types'
 import { transformChartData } from './transformData'
 
 export const TypeApiMap: Partial<Record<ChartType, string>> = {
@@ -77,7 +79,8 @@ const mapStringBooleansToBoolean = (obj: ChartOptions) => {
 
 export const getCharts = async (
   type: ChartType,
-  options: ChartOptions
+  options: ChartOptions,
+  signal?: AbortSignal
 ): Promise<TransformedChartResponse> => {
   const endpoint = TypeApiMap[type]
   if (!endpoint) {
@@ -88,7 +91,19 @@ export const getCharts = async (
   transformedOptions.start = dateToTimestamp(transformedOptions.start as Date)
   transformedOptions.end = dateToTimestamp(transformedOptions.end as Date)
 
-  const response = await reportsAxios.post(endpoint, transformedOptions)
+  const response =
+    type === ChartType.TurningMovementCounts
+      ? await getTurningMovementCountsReportData(
+          {
+            ...(options as TurningMovementCountsChartOptions),
+            start: transformedOptions.start,
+            end: transformedOptions.end,
+            combineThruRight: transformedOptions.combineThruRight === true,
+            binSize: Number(transformedOptions.binSize),
+          },
+          signal
+        )
+      : await reportsAxios.post(endpoint, transformedOptions)
   return transformChartData({
     type,
     data: response,
@@ -113,8 +128,17 @@ export const useCharts = ({
 }: UseChartsOptions) => {
   return useQuery<ExtractFnReturnType<QueryFnType>>({
     ...config,
-    enabled: false,
+    enabled:
+      chartType === ChartType.TurningMovementCounts &&
+      (config?.enabled ?? false),
     queryKey: ['charts', chartType, chartOptions],
-    queryFn: () => getCharts(chartType, chartOptions),
+    queryFn: (context) =>
+      getCharts(
+        chartType,
+        chartOptions,
+        chartType === ChartType.TurningMovementCounts
+          ? context.signal
+          : undefined
+      ),
   })
 }

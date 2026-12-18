@@ -34,6 +34,8 @@ namespace Utah.Udot.Atspm.Repositories.ConfigurationRepositories
         /// A read-only list of <see cref="Location"/> records in descending order of start date.
         /// </returns>
         IReadOnlyList<Location> GetAllVersionsOfLocation(string locationIdentifier);
+        /// <summary>Includes deletion boundaries and each version's own detector and measure assignments.</summary>
+        IReadOnlyList<Location> GetDetectorHistory(string locationIdentifier);
 
         /// <summary>
         /// Retrieves the latest version of all <see cref="Location"/> entities and their related data.

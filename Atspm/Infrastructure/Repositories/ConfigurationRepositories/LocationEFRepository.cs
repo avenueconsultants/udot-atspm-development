@@ -93,6 +93,14 @@ namespace Utah.Udot.Atspm.Infrastructure.Repositories.ConfigurationRepositories
         #region ILocationRepository
 
         /// <inheritdoc/>
+        public IReadOnlyList<Location> GetDetectorHistory(string locationIdentifier) =>
+            BaseQuery().AsNoTrackingWithIdentityResolution()
+                .Where(l => l.LocationIdentifier == locationIdentifier)
+                .Include(l => l.Approaches).ThenInclude(a => a.Detectors)
+                    .ThenInclude(d => d.DetectionTypes).ThenInclude(t => t.MeasureTypes)
+                .OrderBy(l => l.Start).ToList();
+
+        /// <inheritdoc/>
         public IReadOnlyList<Location> GetAllVersionsOfLocation(string LocationIdentifier)
         {
             var result = BaseQuery()

@@ -13,6 +13,20 @@ export default function DayAvailabilityIndicator({
   isMissing = false,
   children,
 }: DayAvailabilityIndicatorProps) {
+  if (availability?.unknown)
+    return (
+      <Tooltip title="Availability unknown">
+        <Badge
+          badgeContent={
+            <span role="img" aria-label="Availability unknown">
+              ?
+            </span>
+          }
+        >
+          {children}
+        </Badge>
+      </Tooltip>
+    )
   const missingLocationCount = availability
     ? Math.max(
         0,

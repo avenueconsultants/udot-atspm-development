@@ -22,6 +22,11 @@ namespace Utah.Udot.Atspm.Business.TurningMovementCounts
     /// </summary>
     public class TurningMovementCountsResult
     {
+        public TurningMovementCountsOptions ExecutedOptions { get; set; }
+        public string TimingBasis { get; set; }
+        public List<string> Warnings { get; set; } = [];
+        public List<MovementMonth> Months { get; set; } = [];
+        public List<MovementCoverage> Coverage { get; set; } = [];
         public List<TurningMovementCountsLanesResult> Charts { get; set; }
         public List<TurningMovementCountData> Table { get; set; }
         public KeyValuePair<DateTime, int>? PeakHour { get; set; }

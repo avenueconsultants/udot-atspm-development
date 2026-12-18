@@ -49,6 +49,7 @@ import {
   getAvailableTurningMovementDirections,
   normalizeTurningMovementDirection,
 } from './directions'
+import { sourceLabels, type HistoryResult } from './history'
 import { compareMovementTypeLabels } from './movementTypes'
 import {
   RawTurningMovementCountsData,
@@ -58,6 +59,11 @@ import {
 export default function transformTurningMovementCountsData(
   response: RawTurningMovementCountsResponse
 ): TransformedChartResponse {
+  const { executedOptions, timingBasis, months, coverage, warnings } =
+    response.data
+  const history: HistoryResult | undefined = executedOptions
+    ? { executedOptions, timingBasis, months, coverage, warnings }
+    : undefined
   const charts = response.data.charts
     .slice()
     .sort((a, b) => {
@@ -70,7 +76,7 @@ export default function transformTurningMovementCountsData(
       return compareMovementTypeLabels(a.movementType, b.movementType)
     })
     .map((data) => ({
-      chart: transformData(data),
+      chart: transformData(data, history),
     }))
 
   // The peak-hour summary describes vehicles, independently of the other table tabs.
@@ -103,6 +109,7 @@ export default function transformTurningMovementCountsData(
     type: ChartType.TurningMovementCounts,
     data: {
       displayProps,
+      history,
       labels,
       table: response.data.table,
       charts,
@@ -133,7 +140,15 @@ function createTableDisplayProps(charts: RawTurningMovementCountsData[]) {
   })
 }
 
-function transformData(data: RawTurningMovementCountsData): EChartsOption {
+function transformData(
+  data: RawTurningMovementCountsData,
+  history?: HistoryResult
+): EChartsOption {
+  const o = history?.executedOptions
+  const source = o?.countSource ? sourceLabels[o.countSource] : ''
+  const label = source
+    ? 'Turning Movement Counts · ' + source
+    : 'Turning Movement Counts'
   const {
     lanes,
     plans,
@@ -143,6 +158,31 @@ function transformData(data: RawTurningMovementCountsData): EChartsOption {
     laneUtilizationFactor,
   } = data
   const totalHourlyVolumes = data.totalHourlyVolumes ?? []
+  const gaps = new Set<number>()
+  const origin = Date.parse(data.start)
+  const width = (o?.binSize ?? 15) * 60000
+  for (const gap of history?.coverage ?? []) {
+    const m = gap.movement
+    if (
+      m.direction !== data.direction ||
+      m.laneType !== data.laneType ||
+      m.movementType !== data.movementType
+    )
+      continue
+    for (
+      let t =
+        origin + Math.floor((Date.parse(gap.start) - origin) / width) * width;
+      t < Date.parse(gap.end);
+      t += width
+    )
+      gaps.add(t)
+  }
+  const plot = (points: typeof totalHourlyVolumes) =>
+    transformSeriesData(points).map(([time, value]) =>
+      gaps.has(Date.parse(String(time))) && Number(value) === 0
+        ? [time, '-']
+        : [time, value]
+    )
 
   const info = createInfoString(
     ['Total Volume: ', `${data.totalVolume.toLocaleString()}`],
@@ -152,14 +192,20 @@ function transformData(data: RawTurningMovementCountsData): EChartsOption {
     ['fLU: ', formatNullableNumber(laneUtilizationFactor, 2)]
   )
 
-  const titleHeader = `Turning Movement Counts\n${data.locationDescription} - ${data.direction} ${data.movementType} - ${data.laneType}`
-  const dateRange = formatChartDateTimeRange(data.start, data.end)
+  const titleHeader = `${label}\n${data.locationDescription} - ${data.direction} ${data.movementType} - ${data.laneType}`
+  const dateRange = [
+    formatChartDateTimeRange(data.start, data.end),
+    history?.timingBasis,
+    o?.includedDaysOfWeek
+      ?.map((d) => ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][d])
+      .join(' '),
+    gaps.size ? 'Incomplete coverage · observed only' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const title = createTitle({
-    title: [
-      'Turning Movement Counts',
-      `${data.direction} ${data.movementType} - ${data.laneType}`,
-    ],
+    title: [label, `${data.direction} ${data.movementType} - ${data.laneType}`],
     location: data.locationDescription,
     dateRange,
     info,
@@ -220,7 +266,7 @@ function transformData(data: RawTurningMovementCountsData): EChartsOption {
     series.push(
       ...createSeries({
         name: `Total Volume`,
-        data: transformSeriesData(totalHourlyVolumes),
+        data: plot(totalHourlyVolumes),
         type: 'line',
         binStepLineToggle: true,
         color: Color.Red,
@@ -238,7 +284,7 @@ function transformData(data: RawTurningMovementCountsData): EChartsOption {
           lane.laneNumber == null
             ? 'Unassigned lane'
             : `Lane ${lane.laneNumber}`,
-        data: transformSeriesData(lane.volume),
+        data: plot(lane.volume),
         type: 'line',
         binStepLineToggle: true,
         color: colorValues[i % colorValues.length],

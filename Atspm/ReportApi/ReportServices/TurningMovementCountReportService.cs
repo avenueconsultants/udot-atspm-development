@@ -1,4 +1,4 @@
-﻿#region license
+#region license
 // Copyright 2026 Utah Departement of Transportation
 // for ReportApi - Utah.Udot.Atspm.ReportApi.ReportServices/TurningMovementCountReportService.cs
 // 
@@ -17,246 +17,278 @@
 
 using System.ComponentModel.DataAnnotations;
 using Utah.Udot.Atspm.Business.TurningMovementCounts;
-using Utah.Udot.Atspm.Data.Enums;
 using Utah.Udot.Atspm.Data.Models.EventLogModels;
 
-namespace Utah.Udot.Atspm.ReportApi.ReportServices
-{
-    /// <summary>
-    /// Turning movement count report service
-    /// </summary>
-    public class TurningMovementCountReportService : ReportServiceBase<TurningMovementCountsOptions, TurningMovementCountsResult>
-    {
-        private const string CombinedThruRightMovementType = "Thru + Thru-Right";
-        private readonly IIndianaEventLogRepository controllerEventLogRepository;
-        private readonly TurningMovementCountsService turningMovementCountsService;
-        private readonly ILocationRepository LocationRepository;
-        private readonly PlanService planService;
+namespace Utah.Udot.Atspm.ReportApi.ReportServices;
 
-        /// <inheritdoc/>
-        public TurningMovementCountReportService(
-            IIndianaEventLogRepository controllerEventLogRepository,
-            TurningMovementCountsService turningMovementCountsService,
-            ILocationRepository LocationRepository,
-            PlanService planService
-            )
+public class TurningMovementCountReportService(
+    IIndianaEventLogRepository logs,
+    TurningMovementCountsService calculator,
+    ILocationRepository locations,
+    PlanService planService,
+    IDetectorEventCountAggregationRepository detectorCounts = null)
+    : ReportServiceBase<TurningMovementCountsOptions, TurningMovementCountsResult>
+{
+    public override async Task<TurningMovementCountsResult> ExecuteAsync(TurningMovementCountsOptions parameter,
+        IProgress<int> progress = null, CancellationToken cancelToken = default)
+    {
+        Validator.ValidateObject(parameter, new ValidationContext(parameter), true);
+        cancelToken.ThrowIfCancellationRequested();
+        var id = parameter.LocationIdentifier;
+        var aggregates = parameter.CountSource == "DetectorAggregates";
+        var monthly = parameter.ReportView == "Monthly";
+        var result = new TurningMovementCountsResult
         {
-            this.controllerEventLogRepository = controllerEventLogRepository;
-            this.turningMovementCountsService = turningMovementCountsService;
-            this.LocationRepository = LocationRepository;
-            this.planService = planService;
+            Charts = [], Table = [], ExecutedOptions = parameter,
+            TimingBasis = aggregates ? "Stored controller time without corrections" : "Controller time corrected for offset and latency"
+        };
+        var history = locations.GetDetectorHistory(id);
+        history ??= locations.GetLatestVersionOfLocation(id, parameter.Start) is { } single ? [single] : [];
+        var mapping = new MovementConfiguration(history, parameter);
+        if (mapping.Keys.Length == 0)
+        {
+            result.Warnings.Add("No separately measurable match. Check historical lane assignments and shared movements.");
+            return result;
         }
 
-        /// <inheritdoc/>
-        public override async Task<TurningMovementCountsResult> ExecuteAsync(TurningMovementCountsOptions parameter, IProgress<int> progress = null, CancellationToken cancelToken = default)
+        if (aggregates)
         {
-            Validator.ValidateObject(parameter, new ValidationContext(parameter), true);
+            result.Warnings.Add("Stored zeros count, including zeros generated during controller gaps. Missing detector entries are excluded.");
+            result.Warnings.Add("Stored-time counts can differ from corrected logs at interval boundaries.");
+        }
+
+        var days = mapping.Keys.ToDictionary(k => k, _ => new List<MovementDay>());
+        var details = mapping.Keys.ToDictionary(k => k, _ => new MovementSeries(parameter));
+        var plans = new List<Plan>();
+        var observed = false;
+        var firstVersion = mapping.Between(parameter.Start, parameter.End).First(v => v.Groups.Count > 0);
+        for (var date = parameter.Start.Date; date < parameter.End; date = date.AddDays(1))
+        {
             cancelToken.ThrowIfCancellationRequested();
-            var Location = LocationRepository.GetLatestVersionOfLocation(parameter.LocationIdentifier, parameter.Start);
-
-            if (Location == null)
+            if (!parameter.IncludedDaysOfWeek.Contains((int)date.DayOfWeek)) continue;
+            var start = date < parameter.Start ? parameter.Start : date;
+            var end = date.AddDays(1) > parameter.End ? parameter.End : date.AddDays(1);
+            var readable = mapping.Between(start, end).Any(v => v.Groups.Values.Any(m => m.Issue == null));
+            var input = new DayInput();
+            if (readable)
             {
-                //return BadRequest("Location not found");
-                return await Task.FromException<TurningMovementCountsResult>(new NullReferenceException("Location not found"));
+                if (aggregates)
+                {
+                    var rows = detectorCounts.GetAggregationsBetweenDates(id, start, end);
+                    input.IndexAggregates(rows.Where(r => r.LocationIdentifier == id));
+                }
+                else
+                {
+                    var events = logs.GetEventsBetweenDates(id, start - mapping.Early, end + mapping.Late);
+                    input.IndexLogs(events.Where(e => e.LocationIdentifier == id), mapping, start, end, cancelToken);
+                }
+                if (!monthly)
+                    plans.AddRange(await ReadPlans(result, start, end, cancelToken));
             }
-
-            var controllerEventLogs = controllerEventLogRepository.GetEventsBetweenDates(Location.LocationIdentifier, parameter.Start, parameter.End).ToList();
-
-            if (controllerEventLogs.IsNullOrEmpty())
-            {
-                //return Ok("No Controller Event Logs found for Location");
-                return await Task.FromException<TurningMovementCountsResult>(new NullReferenceException("No Controller Event Logs found for Location"));
-            }
-
-            // Capture activity before plan processing can move a boundary event to the report start.
-            var hasControllerActivityInRange = controllerEventLogs.Any(e =>
-                e.Timestamp >= parameter.Start && e.Timestamp < parameter.End);
-
-            var planEvents = controllerEventLogs.GetPlanEvents(
-            parameter.Start.AddHours(-12),
-                parameter.End.AddHours(12)).ToList();
-            var plans = planService.GetBasicPlans(parameter.Start, parameter.End, parameter.LocationIdentifier, planEvents);
-            var tasks = new List<Task<IEnumerable<TurningMovementCountsLanesResult>>>();
-            foreach (var laneType in Enum.GetValues(typeof(LaneTypes)))
+            foreach (var key in mapping.Keys)
             {
                 cancelToken.ThrowIfCancellationRequested();
-                tasks.Add(GetChartDataForLaneType(
-                    Location, (LaneTypes)laneType, parameter, controllerEventLogs, plans.ToList()));
+                var day = EvaluateDay(key, date, start, end, mapping, input, monthly ? null : details[key], result);
+                observed |= day.ObservedVolume > 0 || day.CoveredQuarters > 0 || (!aggregates && input.Activity.Count > 0);
+                if (monthly) days[key].Add(day);
             }
-            var results = await Task.WhenAll(tasks);
+            progress?.Report((int)(100 * (end - parameter.Start).TotalSeconds / (parameter.End - parameter.Start).TotalSeconds));
+        }
+        if (monthly)
+        {
+            foreach (var (key, values) in days)
+                for (var month = new DateTime(parameter.Start.Year, parameter.Start.Month, 1); month < parameter.End; month = month.AddMonths(1))
+                    result.Months.Add(MovementHistory.Rank(key, month,
+                        values.Where(d => d.Date.Year == month.Year && d.Date.Month == month.Month), parameter.Start, parameter.End));
+        }
+        else if (observed)
+        {
+            calculator.BuildDetail(result, details, plans, history.First(l => l.Id == firstVersion.Id).LocationDescription());
+            if (aggregates && result.Coverage.Any(c => c.Reason.Contains("Missing detector interval")))
+                Warn(result, "Missing aggregate quarters are excluded from peak and peak hour factor calculations.");
+        }
+        if (!observed) Warn(result, "No counts available for the selected scope.");
+        return result;
+    }
 
-            var finalLaneResultcheck = results.Where(result => result != null).SelectMany(r => r).ToList();
-
-            // Logs in the query padding alone do not establish zero traffic in the requested interval.
-            // Corrected detector events may still supply counts even when their raw timestamps are outside it.
-            if (!hasControllerActivityInRange && finalLaneResultcheck.All(chart => chart.TotalVolume == 0))
-                finalLaneResultcheck.Clear();
-
-            var finalResultcheck = new TurningMovementCountsResult
+    private async Task<IReadOnlyList<Plan>> ReadPlans(TurningMovementCountsResult result, DateTime start,
+        DateTime end, CancellationToken token)
+    {
+        var id = result.ExecutedOptions.LocationIdentifier;
+        token.ThrowIfCancellationRequested();
+        if (result.ExecutedOptions.CountSource == "DetectorAggregates")
+        {
+            try
             {
-                Charts = finalLaneResultcheck,
-                Table = new List<TurningMovementCountData>()
-            };
-
-            //Get Lane results by direction and movement type and bin size anc create a list of TurningMovementCountData for each direction and movement type
-            foreach (var direction in Location.Approaches.Select(a => a.DirectionTypeId).Distinct())
-            {
-                var distinctLaneTypesByDirection = finalLaneResultcheck.Where(r => r.Direction == direction.GetAttributeOfType<DisplayAttribute>().Name).Select(i => i.LaneType).Distinct().ToList();
-                foreach (var laneTypeByDirection in distinctLaneTypesByDirection)
-                {
-                    var laneResultsByDirection = finalLaneResultcheck.Where(r => r.Direction == direction.GetAttributeOfType<DisplayAttribute>().Name && r.LaneType == laneTypeByDirection).ToList();
-                    var movementTypes = laneResultsByDirection.Select(r => r.MovementType).Distinct().ToList();
-                    foreach (var movementType in movementTypes)
-                    {
-                        var laneResultsByMovementType = laneResultsByDirection.Where(r => r.MovementType == movementType).ToList();
-                        if (laneResultsByMovementType.IsNullOrEmpty())
-                        {
-                            continue;
-                        }
-                        var turningMovementCountData = new TurningMovementCountData
-                        {
-                            Direction = direction.GetAttributeOfType<DisplayAttribute>().Name,
-                            LaneType = laneResultsByMovementType.FirstOrDefault().LaneType,
-                            MovementType = movementType,
-                            DetectorCount = laneResultsByMovementType.Sum(r => r.DetectorCount)
-                        };
-
-                        //sum the totalVolumes.value grouped by toalVolume.Start and add to turningMovementCountData.Volumes
-                        turningMovementCountData.Volumes = laneResultsByMovementType
-                            .SelectMany(r => r.TotalVolumes)
-                            .GroupBy(v => v.Timestamp)
-                            .Select(g => new DataPointForInt(g.Key, g.Sum(v => v.Value)))
-                            .ToList();
-                        finalResultcheck.Table.Add(turningMovementCountData);
-                    }
-                }
+                var stored = await planService.GetPlansAsync(id, start, end, token);
+                if (stored.Any(p => p.PlanNumber != "0")) return stored;
             }
-            ComputePeakHourAndFactor(finalResultcheck, parameter.Start, parameter.End, parameter.BinSize);
-            SetPeakHourVolume(finalResultcheck);
-            return finalResultcheck;
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Warn(result, "Stored plan lookup unavailable.");
+            }
+        }
+        try
+        {
+            // Plan events are optional and are never fed to either count reader.
+            var before = start.AddHours(-12);
+            var after = end.AddHours(12);
+            var context = logs.GetEventsBetweenDates(id, before, after)
+                .Where(e => e.EventCode == 131 && e.Timestamp >= before && e.Timestamp < after)
+                .GetPlanEvents(before, after).ToList();
+            if (context.Count > 0) return planService.GetBasicPlans(start, end, id, context);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Warn(result, "Plan event lookup failed.");
+        }
+        Warn(result, "Plan overlay unavailable.");
+        return [];
+    }
+
+    private static void Warn(TurningMovementCountsResult result, string message)
+    {
+        if (!result.Warnings.Contains(message)) result.Warnings.Add(message);
+    }
+
+    private static DateTime Quarter(DateTime time) => time.Date.AddMinutes((time.Hour * 4 + time.Minute / 15) * 15);
+
+    private sealed class DayInput
+    {
+        public HashSet<DateTime> Activity { get; } = [];
+        public Dictionary<(DateTime Quarter, int Channel), List<DateTime>> Hits { get; } = [];
+        public HashSet<(DateTime Quarter, int Channel)> Crossings { get; } = [];
+        private ILookup<(DateTime, int, int), DetectorEventCountAggregation> rows;
+
+        public void IndexAggregates(IEnumerable<DetectorEventCountAggregation> source) =>
+            rows = source.ToLookup(r => (Quarter(r.Start), r.ApproachId, r.DetectorPrimaryId));
+
+        public int? Count(DateTime time, MovementChannel channel)
+        {
+            int? count = null;
+            foreach (var detector in channel.Detectors)
+            {
+                var matches = rows[(time, detector.ApproachId, detector.Id)].ToList();
+                if (matches.Count != 1 || matches[0].Start != time || matches[0].End != time.AddMinutes(15) || matches[0].EventCount < 0)
+                    return null;
+                if (count.HasValue && count != matches[0].EventCount) return null;
+                count = matches[0].EventCount;
+            }
+            return count;
         }
 
-        private void SetPeakHourVolume(TurningMovementCountsResult result)
+        public void IndexLogs(IEnumerable<IndianaEvent> events, MovementConfiguration mapping, DateTime start,
+            DateTime end, CancellationToken token)
         {
-            foreach (var row in result.Table)
+            var assignments = mapping.Between(start - mapping.Early, end + mapping.Late)
+                .SelectMany(v => v.Groups.Where(g => g.Value.Issue == null)
+                    .SelectMany(g => g.Value.Channels.Select(c => (v.Start, g.Key, Channel: c))))
+                .ToLookup(x => (x.Start, x.Channel.Number));
+            foreach (var e in events)
             {
-                if (!result.PeakHour.HasValue)
+                token.ThrowIfCancellationRequested();
+                if (e.Timestamp >= start && e.Timestamp < end) Activity.Add(Quarter(e.Timestamp));
+                if (e.EventCode != 82) continue;
+                var raw = mapping.At(e.Timestamp);
+                foreach (var assignment in assignments[(raw.Start, e.EventParam)])
                 {
-                    row.PeakHourVolume = null;
+                    var corrected = e.Timestamp + assignment.Channel.Shift;
+                    if (corrected < start || corrected >= end) continue;
+                    var target = mapping.At(corrected);
+                    var index = (Quarter(corrected), assignment.Channel.Number);
+                    if (target.Start != raw.Start && (!target.Groups.TryGetValue(assignment.Key, out var next)
+                        || !next.Channels.Any(c => c.Number == assignment.Channel.Number && c.Lane == assignment.Channel.Lane
+                            && c.Shift == assignment.Channel.Shift)))
+                    {
+                        Crossings.Add(index);
+                        continue;
+                    }
+                    if (!Hits.TryGetValue(index, out var list)) Hits[index] = list = [];
+                    list.Add(corrected);
+                }
+            }
+        }
+    }
+
+    private static MovementDay EvaluateDay(MovementKey key, DateTime date, DateTime start, DateTime end,
+        MovementConfiguration mapping, DayInput input, MovementSeries detail,
+        TurningMovementCountsResult result)
+    {
+        var options = result.ExecutedOptions;
+        var aggregates = options.CountSource == "DetectorAggregates";
+        var quarters = new int[96];
+        var verified = new bool[96];
+        var covered = 0;
+        var reasons = new HashSet<string>();
+        if (start != date || end != date.AddDays(1)) reasons.Add("Partial day");
+        var midnight = mapping.At(date).Groups.GetValueOrDefault(key);
+        for (var q = Quarter(start); q < end; q = q.AddMinutes(15))
+        {
+            var from = q < start ? start : q;
+            var until = q.AddMinutes(15) > end ? end : q.AddMinutes(15);
+            var issues = new HashSet<string>();
+            if (from != q || until != q.AddMinutes(15)) issues.Add("Partial quarter");
+            var versions = mapping.Between(from, until).ToArray();
+            if (aggregates && versions.Length > 1)
+            {
+                issues.Add("Configuration changed inside quarter");
+                versions = [];
+            }
+            for (int i = 0; i < versions.Length; i++)
+            {
+                var v = versions[i];
+                var a = i == 0 ? from : v.Start;
+                var b = i + 1 == versions.Length ? until : versions[i + 1].Start;
+                var group = v.Groups.GetValueOrDefault(key);
+                if (group == null || group.Issue != null)
+                {
+                    issues.Add(v.Issue ?? group?.Issue ?? "Movement unavailable in this configuration");
                     continue;
                 }
-
-                var start = result.PeakHour.Value.Key;
-                var total = result.Charts
-                    .Where(c => c.Direction == row.Direction && c.LaneType == row.LaneType && c.MovementType == row.MovementType)
-                    .SelectMany(c => c.MinuteVolumes)
-                    .Where(v => v.Timestamp >= start && v.Timestamp < start.AddHours(1))
-                    .Sum(v => v.Value);
-                row.PeakHourVolume = new DataPointForInt(start, total);
-            }
-        }
-
-        private void ComputePeakHourAndFactor(TurningMovementCountsResult result, DateTime start, DateTime end, int binSize)
-        {
-            var vehicleLaneType = LaneTypes.V.GetAttributeOfType<DisplayAttribute>().Name;
-            var minutes = result.Charts.Where(c => c.LaneType == vehicleLaneType)
-                .SelectMany(c => c.MinuteVolumes).ToList();
-            var statistics = TurningMovementCountsStatistics.Calculate(minutes, start, end, binSize);
-            result.PeakHour = statistics.PeakHour;
-            result.PeakHourFactor = statistics.PeakHourFactor;
-        }
-
-        private static IReadOnlyList<(string DisplayName, MovementTypes[] MovementTypes)> GetMovementTypeGroups(bool combineThruRight)
-        {
-            var groups = Enum.GetValues<MovementTypes>()
-                .Where(m => !combineThruRight || (m != MovementTypes.T && m != MovementTypes.TR))
-                .Select(m => (m.GetAttributeOfType<DisplayAttribute>().Name, new[] { m }))
-                .ToList();
-            if (combineThruRight)
-                groups.Add((CombinedThruRightMovementType, new[] { MovementTypes.T, MovementTypes.TR }));
-            return groups;
-        }
-
-        private async Task<IEnumerable<TurningMovementCountsLanesResult>> GetChartDataForLaneType(
-            Location Location,
-            LaneTypes laneType,
-            TurningMovementCountsOptions options,
-            List<IndianaEvent> controllerEventLogs,
-            List<Plan> plans)
-        {
-            if (!Location.Approaches.SelectMany(a => a.Detectors).Select(d => d.LaneType).Distinct().Contains(laneType))
-            {
-                return null;
-            }
-            var directions = Location.Approaches.Select(a => a.DirectionTypeId).Distinct().ToList();
-            var tasks = new List<Task<TurningMovementCountsLanesResult>>();
-            foreach (var direction in directions)
-            {
-                var detectorsForDirection = Location.Approaches.Where(a => a.DirectionTypeId == direction).SelectMany(a => a.GetDetectorsForMetricType(options.MetricTypeId)).ToList();
-
-                foreach (var movementTypeGroup in GetMovementTypeGroups(options.CombineThruRight))
+                if (aggregates && v.Start > date && !SameMapping(midnight, group))
+                    issues.Add("Detector mapping changed after midnight");
+                foreach (var channel in group.Channels)
                 {
-                    var movementTypeDetectors = detectorsForDirection
-                        .Where(d => movementTypeGroup.MovementTypes.Contains(d.MovementType))
-                        .ToList();
-
-                    if (!movementTypeDetectors.IsNullOrEmpty())
+                    int? count;
+                    if (aggregates)
                     {
-                        tasks.Add(GetChartDataByMovementType(
-                            options,
-                            plans,
-                            controllerEventLogs,
-                            movementTypeDetectors,
-                            movementTypeGroup.DisplayName,
-                            laneType,
-                            Location.LocationIdentifier,
-                            Location.LocationDescription(),
-                            direction));
+                        count = input.Count(q, channel);
+                        if (count.HasValue) detail?.Add(q, group.LaneType, channel, count.Value);
+                        else detail?.MissingQuarter(q);
                     }
+                    else
+                    {
+                        var index = (q, channel.Number);
+                        if (input.Crossings.Contains(index)) issues.Add("Correction crossed a channel reassignment");
+                        var hits = input.Hits.GetValueOrDefault(index)?.Where(t => t >= a && t < b).ToList() ?? [];
+                        count = hits.Count;
+                        detail?.Add(a, group.LaneType, channel, 0);
+                        foreach (var hit in hits) detail?.Add(hit, group.LaneType, channel, 1);
+                    }
+                    quarters[(int)(q - date).TotalMinutes / 15] += count ?? 0;
+                    if (!count.HasValue) issues.Add("Missing detector interval");
+                    else if (!aggregates && count == 0 && !input.Activity.Contains(q))
+                        issues.Add("Missing event log interval");
                 }
             }
-
-            var results = await Task.WhenAll(tasks);
-
-            return results.Where(result => result != null).OrderBy(r => r.Direction).ThenBy(r => r.MovementType);
-        }
-
-        private async Task<TurningMovementCountsLanesResult> GetChartDataByMovementType(
-            TurningMovementCountsOptions options,
-            List<Plan> planEvents,
-            List<IndianaEvent> controllerEventLogs,
-            List<Detector> detectors,
-            string movementTypeLabel,
-            LaneTypes laneType,
-            string locationIdentifier,
-            string LocationDescription,
-            DirectionTypes directionType)
-        {
-            detectors = detectors.Where(d => d.LaneType == laneType).ToList();
-            var detectorEvents = new List<IndianaEvent>();
-            // Correct each channel once within this movement and lane type, even if configured more than once.
-            foreach (var detector in detectors.OrderBy(d => d.Id).DistinctBy(d => d.DetectorChannel))
+            if (issues.Count == 0)
             {
-                detectorEvents.AddRange(controllerEventLogs.GetEventsByEventCodesParamWithOffsetAndLatencyCorrection(
-                    options.Start,
-                    options.End,
-                    new List<short>() { 82 },
-                    detector.DetectorChannel,
-                    detector.GetOffset(),
-                    detector.LatencyCorrection).ToList());
+                verified[(int)(q - date).TotalMinutes / 15] = true;
+                covered++;
             }
-            var result = turningMovementCountsService.GetChartData(
-                detectors,
-                laneType,
-                movementTypeLabel,
-                directionType,
-                options,
-                detectorEvents,
-                planEvents,
-                locationIdentifier,
-                LocationDescription);
-
-            return await result;
+            else
+            {
+                reasons.UnionWith(issues);
+                if (detail != null) result.Coverage.Add(new(key, from, until, string.Join(", ", issues)));
+            }
         }
+        return MovementHistory.Summarize(date, quarters, covered, reasons, verified);
+    }
+
+    private static bool SameMapping(MovementMapping first, MovementMapping second)
+    {
+        static IEnumerable<(int, int, int)> Ids(MovementMapping group) =>
+            group.Channels.SelectMany(c => c.Detectors.Select(d => (d.ApproachId, d.Id, c.Number)));
+        return first != null && Ids(first).ToHashSet().SetEquals(Ids(second));
     }
 }

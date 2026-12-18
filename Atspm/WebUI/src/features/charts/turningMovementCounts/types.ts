@@ -21,13 +21,17 @@ import {
   ChartType,
   DataPoint,
 } from '@/features/charts/common/types'
+import type { HistoryOptions, HistoryResult } from './history'
 
-export interface TurningMovementCountsChartOptions extends BaseChartOptions {
+export interface TurningMovementCountsChartOptions
+  extends BaseChartOptions,
+    Partial<HistoryOptions> {
   binSize: number
   combineThruRight?: boolean
 }
 
 export interface TurningMovementCountsChartOptionsDefaults {
+  countSource?: { value: string }
   binSize: { id: number; value: string; option: string }
   yAxisDefault: { id: number; value: string; option: string }
   combineThruRight?: { id: number; value: string; option: string }
@@ -58,7 +62,7 @@ export interface RawTurningMovementCountsData extends BaseChartData {
 
 export interface RawTurningMovementCountsResponse {
   type: ChartType.TurningMovementCounts
-  data: {
+  data: HistoryResult & {
     charts: RawTurningMovementCountsData[]
     table: RawTurningMovementCountTableRow[]
     peakHourFactor: number | null

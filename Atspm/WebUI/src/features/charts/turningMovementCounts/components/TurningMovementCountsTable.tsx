@@ -12,6 +12,8 @@ import {
 } from '@mui/material'
 import { format, isSameDay } from 'date-fns'
 import { useMemo, useState } from 'react'
+import { reportScope, type HistoryResult } from '../history'
+import type { Drill } from './HistoryResults'
 
 import { laneTypeOptions } from '@/features/locations/components/editDetector/LaneTypeCell'
 import {
@@ -40,6 +42,7 @@ type NewLaneSeries = {
 
 export interface TurningMovementCountsTableChartData {
   data: {
+    history?: HistoryResult
     displayProps?: TurningMovementCountsTableDisplayProps
     labels: Labels
     table: NewLaneSeries[]
@@ -52,6 +55,7 @@ export interface TurningMovementCountsTableChartData {
 
 interface TurningMovementCountsTableProps {
   chartData: TurningMovementCountsTableChartData
+  drill?: Drill | null
 }
 
 type SelectionMode = 'combine' | 'split'
@@ -100,8 +104,10 @@ function syncSelectedValues(selected: string[], available: string[]) {
 
 export default function TurningMovementCountsTable({
   chartData,
+  drill,
 }: TurningMovementCountsTableProps) {
   const { displayProps, labels, table } = chartData.data
+  const history = chartData.data.history
 
   const laneOptById = useMemo(() => {
     const map = new Map<string, (typeof laneTypeOptions)[number]>()
@@ -109,7 +115,9 @@ export default function TurningMovementCountsTable({
     return map
   }, [])
 
-  const [activeLaneType, setActiveLaneType] = useState<string>('Vehicle')
+  const [activeLaneType, setActiveLaneType] = useState<string>(
+    drill?.movement.laneType ?? 'Vehicle'
+  )
   const [selectedMovementTypes, setSelectedMovementTypes] = useState<string[]>(
     []
   )
@@ -432,6 +440,51 @@ export default function TurningMovementCountsTable({
         }
         footer[col] = sum
       }
+      // Preserve observed counts while distinguishing missing entries from zeros.
+      const uncertain = new Set<string>()
+      const binMs = (history?.executedOptions?.binSize ?? 15) * 60000
+      const origin = Date.parse(history?.executedOptions?.start ?? '')
+      for (const gap of history?.coverage ?? []) {
+        if (gap.movement.laneType !== resolvedActiveLaneType) continue
+        const from = Date.parse(gap.start)
+        for (
+          let time = origin + Math.floor((from - origin) / binMs) * binMs;
+          time < Date.parse(gap.end);
+          time += binMs
+        ) {
+          uncertain.add(
+            [
+              time,
+              normalizeTurningMovementDirection(gap.movement.direction),
+              gap.movement.movementType,
+            ].join('|')
+          )
+        }
+      }
+      const incomplete = new Set<number>()
+      bodyRows.forEach((row, index) => {
+        const time = Date.parse(timestamps[index])
+        let partial = false
+        cols.forEach((col, i) => {
+          if (col.kind !== 'cell' && col.kind !== 'dirTotal') return
+          if (
+            col.dirs.some((dir) =>
+              col.movs.some((mov) => uncertain.has([time, dir, mov].join('|')))
+            )
+          ) {
+            row[i] = row[i] ? row[i] + '*' : '—'
+            incomplete.add(i)
+            partial = true
+          }
+        })
+        if (partial) {
+          row[binTotalIdx] = row[binTotalIdx] ? row[binTotalIdx] + '*' : '—'
+          incomplete.add(binTotalIdx)
+        }
+      })
+      incomplete.forEach((i) => {
+        footer[i] = footer[i] ? footer[i] + '*' : '—'
+      })
       bodyRows.push(footer)
 
       return {
@@ -449,6 +502,7 @@ export default function TurningMovementCountsTable({
       directionMode,
       movementMode,
       movementsByDir,
+      history,
       resolvedActiveLaneType,
     ])
 
@@ -500,6 +554,28 @@ export default function TurningMovementCountsTable({
     })
 
     const lines: string[] = []
+    const history = chartData.data.history
+    if (history) {
+      lines.push(
+        csvEscape(reportScope(history)),
+        csvEscape('Observed detector activations')
+      )
+      history.warnings?.forEach((w) => lines.push(csvEscape(w)))
+      history.coverage?.forEach((c) =>
+        lines.push(
+          [
+            c.movement.direction,
+            c.movement.laneType,
+            c.movement.movementType,
+            c.start,
+            c.end,
+            c.reason,
+          ]
+            .map(csvEscape)
+            .join(',')
+        )
+      )
+    }
     lines.push(header.map(csvEscape).join(','))
 
     rows.forEach((row) => {
@@ -512,7 +588,12 @@ export default function TurningMovementCountsTable({
   const handleDownloadCsv = () => {
     const csv = buildCsv()
     const filename = buildTurningMovementCountsCsvFilename(
-      displayProps?.exportFileName,
+      [
+        displayProps?.exportFileName,
+        chartData.data.history?.executedOptions?.countSource,
+      ]
+        .filter(Boolean)
+        .join('_'),
       resolvedActiveLaneType,
       directionMode,
       movementMode
@@ -531,6 +612,11 @@ export default function TurningMovementCountsTable({
         </AccordionSummary>
 
         <AccordionDetails>
+          {!!history?.coverage?.length && (
+            <Typography>
+              — Unavailable · * Partial observed count
+            </Typography>
+          )}
           <TurningMovementCountsFilters
             directionOptions={directionFilterOptions}
             movementOptions={movementFilterOptions}
@@ -552,6 +638,7 @@ export default function TurningMovementCountsTable({
           />
 
           <TurningMovementCountsResultsTable
+            highlight={drill?.day.peakStarts[0]}
             headerRow1={headerRow1}
             headerRow2={headerRow2}
             rows={rows}

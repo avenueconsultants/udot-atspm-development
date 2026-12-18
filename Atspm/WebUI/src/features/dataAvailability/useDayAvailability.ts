@@ -141,7 +141,8 @@ export const useDayAvailability = (
   startDate: Date,
   endDate: Date,
   includedDaysOfWeek?: number[],
-  dataSource: DayAvailabilityDataSource = defaultDataSource
+  dataSource: DayAvailabilityDataSource = defaultDataSource,
+  showUnknown = false
 ): CalendarDayAvailability[] => {
   const [result, setResult] = useState<DayAvailabilityResult>({
     requestKey: '',
@@ -235,5 +236,20 @@ export const useDayAvailability = (
     requestKey,
   ])
 
-  return result.requestKey === requestKey ? result.days : []
+  if (result.requestKey === requestKey && result.days.length) return result.days
+  if (
+    !showUnknown ||
+    !normalizedLocationIdentifiers.length ||
+    !isValid(startDate) ||
+    !isValid(endDate) ||
+    isAfter(startDate, endDate)
+  )
+    return []
+  return eachDayOfInterval({ start: startDate, end: endDate }).map((date) => ({
+    date,
+    unknown: true,
+    locations: [],
+    availableLocationCount: 0,
+    totalLocationCount: normalizedLocationIdentifiers.length,
+  }))
 }

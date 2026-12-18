@@ -119,7 +119,7 @@ describe('useDayAvailability', () => {
     const { result, rerender } = renderHook(
       ({ dataSource }: { dataSource: DayAvailabilityDataSource }) =>
         useDayAvailability(['7192'], startDate, endDate, undefined, dataSource),
-      { initialProps: { dataSource: rawSource } }
+      { initialProps: { dataSource: rawSource as DayAvailabilityDataSource } }
     )
 
     await waitFor(() => expect(result.current).toHaveLength(2))
@@ -133,5 +133,22 @@ describe('useDayAvailability', () => {
     await waitFor(() => expect(result.current).toHaveLength(2))
     expect(result.current[0].availableLocationCount).toBe(0)
     expect(result.current[1].availableLocationCount).toBe(1)
+  })
+
+  it('keeps failed TMC lookups unknown instead of marking dates missing', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const ids = ['X']
+    const date = new Date(2024, 0, 2)
+    mockGetEventLogDays.mockRejectedValue(new Error('unavailable'))
+    try {
+      const { result } = renderHook(() =>
+        useDayAvailability(ids, date, date, undefined, undefined, true)
+      )
+      expect(result.current[0].unknown).toBe(true)
+      await waitFor(() => expect(error).toHaveBeenCalled())
+      expect(result.current[0].unknown).toBe(true)
+    } finally {
+      error.mockRestore()
+    }
   })
 })

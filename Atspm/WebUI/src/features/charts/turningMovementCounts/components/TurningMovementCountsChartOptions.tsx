@@ -3,7 +3,13 @@ import { YAxisDefaultInput } from '@/features/charts/components/selectChart/YAxi
 import { TurningMovementCountsChartOptionsDefaults } from '@/features/charts/turningMovementCounts/types'
 import { Default } from '@/features/charts/types'
 import { useChartsStore } from '@/stores/charts'
-import { Alert, Box, Checkbox, SelectChangeEvent, Typography } from '@mui/material'
+import {
+  Alert,
+  Box,
+  Checkbox,
+  SelectChangeEvent,
+  Typography,
+} from '@mui/material'
 import { useEffect, useState } from 'react'
 
 interface TurningMovementCountsChartOptionsProps {
@@ -18,6 +24,16 @@ export const TurningMovementCountsChartOptions = ({
   isMeasureDefaultView = false,
 }: TurningMovementCountsChartOptionsProps) => {
   const [binSize, setBinSize] = useState(chartDefaults.binSize?.value)
+  const aggregate = chartDefaults.countSource?.value === 'DetectorAggregates'
+  useEffect(() => {
+    if (
+      (aggregate && ![15, 30, 60].includes(Number(binSize))) ||
+      (!aggregate && Number(binSize) === 30)
+    ) {
+      setBinSize('15')
+      handleChartOptionsUpdate({ ...chartDefaults.binSize, value: '15' })
+    }
+  }, [aggregate, binSize, chartDefaults.binSize, handleChartOptionsUpdate])
   const [combineThruRight, setCombineThruRight] = useState(
     chartDefaults.combineThruRight?.value === 'TRUE'
   )
@@ -33,16 +49,17 @@ export const TurningMovementCountsChartOptions = ({
   }, [chartDefaults.yAxisDefault?.value, setYAxisMaxStore])
 
   useEffect(() => {
-    const defaultCombineThruRight = chartDefaults.combineThruRight?.value === 'TRUE'
+    const defaultCombineThruRight =
+      chartDefaults.combineThruRight?.value === 'TRUE'
     setCombineThruRight(defaultCombineThruRight)
   }, [chartDefaults.combineThruRight?.value])
 
-  const updateYAxisDefault = (newYAxis: string) => {
+  const updateYAxisDefault = (newYAxis: string | null) => {
     setYAxisMax(newYAxis)
 
     if (isMeasureDefaultView) {
       handleChartOptionsUpdate({
-        value: newYAxis,
+        value: newYAxis ?? '',
         option: chartDefaults.yAxisDefault.option,
         id: chartDefaults.yAxisDefault.id,
       })
@@ -109,6 +126,7 @@ export const TurningMovementCountsChartOptions = ({
       }}
     >
       <BinSizeDropdown
+        aggregate={aggregate}
         value={binSize}
         handleChange={handleBinSizeChange}
         id="turning-movement-counts"

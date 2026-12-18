@@ -84,6 +84,7 @@ export interface TurningMovementCountsTableDisplayProps {
 export interface TransformedTurningMovementCountsResponse {
   type: ChartType
   data: {
+    history?: import('./turningMovementCounts/history').HistoryResult
     displayProps?: TurningMovementCountsTableDisplayProps
     labels: Labels
     table: RawTurningMovementCountTableRow[]
