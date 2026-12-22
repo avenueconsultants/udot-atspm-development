@@ -7,6 +7,9 @@ import SelectDateTime from '@/components/selectTimeSpan'
 import { ChartOptions, ChartType } from '@/features/charts/common/types'
 import ChartsContainer from '@/features/charts/components/chartsContainer'
 import SelectChart from '@/features/charts/components/selectChart'
+import HistoryControls from '@/features/charts/turningMovementCounts/components/HistoryControls'
+import { initialHistory } from '@/features/charts/turningMovementCounts/history'
+import { useDayAvailability } from '@/features/dataAvailability/useDayAvailability'
 import {
   useLatestVersionOfAllLocations,
   usePrefetchLocationConfiguration,
