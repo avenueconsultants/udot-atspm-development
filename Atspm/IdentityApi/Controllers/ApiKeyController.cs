@@ -21,7 +21,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Reflection;
 using System.Security.Claims;
 using Utah.Udot.Atspm.Common;
 using Utah.Udot.Atspm.Data;
@@ -36,22 +35,11 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
     /// <summary>
     /// Provides endpoints for managing API keys, including creation, retrieval, and revocation.
     /// </summary>
-    [ApiController]
     [Authorize]
     [RejectApiKeyAuthentication]
     [ApiVersion("1.0")]
-    [Route("api/[controller]")]
-    [Route("api/v{version:apiVersion}/[controller]")]
     public class ApiKeyController : IdentityControllerBase
     {
-        private static readonly HashSet<string> AllPermissions = typeof(AtspmAuthorization.Permissions)
-            .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
-            .Where(f => f.IsLiteral && !f.IsInitOnly)
-            .Select(f => f.GetRawConstantValue()?.ToString())
-            .Where(v => !string.IsNullOrWhiteSpace(v))
-            .Select(v => v!)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
         private readonly IdentityContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
 
@@ -119,13 +107,11 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
             var requestedClaims = dto.Claims?.ToList() ?? new List<string>();
             var isGlobalAdmin = User.HasClaim(c => c.Type == ClaimTypes.Role && c.Value == "Admin");
 
-            var isGlobalAdmin = IsGlobalAdmin(User);
-
             if (!isGlobalAdmin)
             {
                 foreach (var requestedClaim in requestedClaims)
                 {
-                    if (!User.HasClaim(c => c.Type == AtspmAuthorization.RoleClaimType && string.Equals(c.Value, requestedClaim, StringComparison.OrdinalIgnoreCase)))
+                    if (!User.HasClaim(c => c.Type == AtspmAuthorization.RoleClaimType && c.Value == requestedClaim))
                     {
                         return Problem(
                             detail: $"You cannot grant the permission '{requestedClaim}' because you do not possess it.",
@@ -140,14 +126,14 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
 
             var apiKey = new ApiKey
             {
-                Name = dto.Name.Trim(),
+                Name = dto.Name,
                 KeyHash = hash,
                 OwnerId = ownerId,
                 ExpiresAt = dto.ExpiresAt,
                 IsRevoked = false,
                 Claims = requestedClaims.Select(r => new ApiKeyClaim
                 {
-                    Type = AtspmAuthorization.RoleClaimType,
+                    Type = ClaimTypes.Role,
                     Value = r
                 }).ToList()
             };
@@ -164,7 +150,7 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
         }
 
         /// <summary>
-        /// Retrieves API keys visible to the authenticated user.
+        /// Retrieves all active, non-revoked API keys belonging to the authenticated user.
         /// </summary>
         /// <returns>A list of API key summaries.</returns>
         /// <response code="200">Returns the list of keys associated with the user.</response>
@@ -185,29 +171,7 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
                 .Select(k => new ApiKeySummaryDto(k.Id, k.Name, k.CreatedAt, k.ExpiresAt))
                 .ToListAsync();
 
-            var ownerById = owners.ToDictionary(u => u.Id);
-
-            var result = keys.Select(k =>
-            {
-                ownerById.TryGetValue(k.OwnerId, out var owner);
-                var ownerName = string.Join(" ", new[] { owner?.FirstName, owner?.LastName }
-                    .Where(part => !string.IsNullOrWhiteSpace(part)));
-
-                return new ApiKeyMetadataDto
-                {
-                    Id = k.Id,
-                    Name = k.Name,
-                    OwnerId = k.OwnerId,
-                    OwnerEmail = owner?.Email ?? string.Empty,
-                    OwnerName = ownerName,
-                    CreatedAt = k.CreatedAt,
-                    ExpiresAt = k.ExpiresAt,
-                    IsRevoked = k.IsRevoked,
-                    Claims = k.Claims.Select(c => c.Value).OrderBy(c => c).ToList()
-                };
-            }).ToList();
-
-            return Ok(result);
+            return Ok(keys);
         }
 
         /// <summary>
@@ -266,8 +230,6 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
             var apiKey = await _context.ApiKeys
                 .FirstOrDefaultAsync(k => k.Id == id && (isGlobalAdmin || k.OwnerId == userId));
 
-            var apiKey = await query.FirstOrDefaultAsync(k => k.Id == id);
-
             if (apiKey == null)
             {
                 return Problem(
@@ -297,80 +259,6 @@ namespace Utah.Udot.ATSPM.IdentityApi.Controllers
             }
 
             return Ok(new { Message = $"API Key '{apiKey.Name}' has been revoked." });
-        }
-
-        private static bool IsGlobalAdmin(ClaimsPrincipal user)
-        {
-            return user.HasClaim(c => c.Type == AtspmAuthorization.RoleClaimType && c.Value == AtspmAuthorization.Roles.Admin);
-        }
-
-        private IActionResult? ValidateCreateRequest(CreateApiKeyDto dto)
-        {
-            if (string.IsNullOrWhiteSpace(dto.Name))
-            {
-                return Problem(
-                    detail: "API key name is required.",
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid API Key Name"
-                );
-            }
-
-            if (dto.Name.Length > 200)
-            {
-                return Problem(
-                    detail: "API key name must be 200 characters or fewer.",
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid API Key Name"
-                );
-            }
-
-            if (dto.Claims == null || dto.Claims.Count == 0 || dto.Claims.Any(string.IsNullOrWhiteSpace))
-            {
-                return Problem(
-                    detail: "At least one non-empty permission is required.",
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid API Key Claims"
-                );
-            }
-
-            var requestedClaims = dto.Claims
-                .Select(c => c.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var forbiddenClaims = requestedClaims
-                .Where(IsForbiddenApiKeyClaim)
-                .ToList();
-
-            if (forbiddenClaims.Any())
-            {
-                return Problem(
-                    detail: $"API keys cannot be granted these permissions: {string.Join(", ", forbiddenClaims)}.",
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Forbidden API Key Claims"
-                );
-            }
-
-            var unknownClaims = requestedClaims
-                .Where(c => !AllPermissions.Contains(c))
-                .ToList();
-
-            if (unknownClaims.Any())
-            {
-                return Problem(
-                    detail: $"Unknown API key permissions: {string.Join(", ", unknownClaims)}.",
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Invalid API Key Claims"
-                );
-            }
-
-            return null;
-        }
-
-        private static bool IsForbiddenApiKeyClaim(string claim)
-        {
-            return string.Equals(claim, AtspmAuthorization.Permissions.Admin, StringComparison.OrdinalIgnoreCase)
-                || AtspmAuthorization.IsApiKeyPermission(claim);
         }
     }
 }

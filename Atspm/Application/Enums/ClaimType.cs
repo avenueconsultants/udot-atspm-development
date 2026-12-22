@@ -24,15 +24,6 @@ namespace Utah.Udot.Atspm.Enums
         [Display(Name = "Admin")]
         Admin,
 
-        [Display(Name = "ApiKey:Create")]
-        ApiKeyCreate,
-
-        [Display(Name = "ApiKey:View")]
-        ApiKeyView,
-
-        [Display(Name = "ApiKey:Revoke")]
-        ApiKeyRevoke,
-
         [Display(Name = "User:View")]
         UserView,
 
