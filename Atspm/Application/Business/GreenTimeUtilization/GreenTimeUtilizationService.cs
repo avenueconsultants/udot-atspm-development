@@ -41,14 +41,13 @@ namespace Utah.Udot.Atspm.Business.GreenTimeUtilization
             List<IndianaEvent> controllerEventLogs
             ) // the plans/splits input is still TBD
         {
-            var isPermissivePhase = phaseDetail.PhaseNumber != phaseDetail.Approach.ProtectedPhaseNumber;
-
-            //get a list of cycle events
-            var phaseEventNumbers = new List<short> { 1, 8 };
-            var checkAgainstEvents = new List<IndianaEvent>();
-            if (isPermissivePhase && phaseDetail.PhaseNumber != 0)   // if it's a permissive phase, it will need to be checked against the protected timeStamp/yellow events
+            var protectedPhaseNumber = phaseDetail.Approach.ProtectedPhaseNumber;
+            var isPermissivePhase = phaseDetail.PhaseNumber != protectedPhaseNumber;
+            IReadOnlyList<IndianaEvent> protectedEvents = Array.Empty<IndianaEvent>();
+            if (isPermissivePhase && protectedPhaseNumber > 0 && phaseDetail.PhaseNumber > 0)
             {
-                checkAgainstEvents = controllerEventLogs.GetEventsByEventCodes(options.Start, options.End.AddMinutes(options.XAxisBinSize), phaseEventNumbers, phaseDetail.PhaseNumber).ToList();
+                protectedEvents = controllerEventLogs.GetEventsByEventCodes(
+                    options.Start, options.End.AddMinutes(options.XAxisBinSize), new short[] { 1, 8 }, protectedPhaseNumber);
             }
 
             var bins = new List<BarStack>();
@@ -60,7 +59,6 @@ namespace Utah.Udot.Atspm.Business.GreenTimeUtilization
                 DateTime endAggTime = StartBinTime.AddMinutes(options.XAxisBinSize) <= options.End ? StartBinTime.AddMinutes(options.XAxisBinSize) : options.End; //make the enddate the end of the bin or the end of the ananlysis period, whichever is sooner
                 List<double> greenDurationList = new List<double>();
                 List<int> BinValueList = new List<int>(new int[99]);
-                int cycleCount = 0;
 
                 //determine timestamps of the first timeStamp and last yellow
                 var firstGreen = cycleEvents.Where(x => x.Timestamp > StartBinTime && x.EventCode == 1).OrderBy(x => x.Timestamp).FirstOrDefault();
@@ -91,42 +89,26 @@ namespace Utah.Udot.Atspm.Business.GreenTimeUtilization
                                 x.Timestamp >= firstGreen.Timestamp &&
                                 x.Timestamp <= lastYellow.Timestamp)
                     .OrderBy(x => x.Timestamp);
-                if (isPermissivePhase && checkAgainstEvents != null)
-                {
-                    var yProtectedEvents = checkAgainstEvents.Where(x => x.EventCode == 8);
-                    var gProtectedEvents = checkAgainstEvents.Where(x => x.EventCode == 1);
-                    greenList = (IOrderedEnumerable<IndianaEvent>)CheckProtectedGreens(greenList, yellowList, gProtectedEvents, yProtectedEvents); //redefine the greenList after editng the timeStamp values to start at the beginning of the protected yellow phases if there is overlapping timeStamp time between the protected nad permissive phases (only happens with doghouses)
-                }
 
-                //pair each timeStamp with a yellow
-                foreach (var timeStamp in greenList.Select(g => g.Timestamp))
+                foreach (var green in greenList)
                 {
-                    //Find the corresponding yellow
-                    var yellow = yellowList.Where(x => x.Timestamp >= timeStamp).OrderBy(x => x.Timestamp)
-                        .FirstOrDefault();
+                    var yellow = yellowList.FirstOrDefault(x => x.Timestamp >= green.Timestamp);
                     if (yellow == null)
                         continue;
 
-                    //get the timeStamp duration
-                    TimeSpan greenDuration = yellow.Timestamp - timeStamp;
-                    greenDurationList.Add(greenDuration.TotalSeconds);  //if zero, maybe don't add it?  
+                    var effectiveGreenStart = GetEffectiveGreenStart(green.Timestamp, yellow.Timestamp, protectedEvents);
+                    var greenDuration = yellow.Timestamp - effectiveGreenStart;
+                    greenDurationList.Add(greenDuration.TotalSeconds);
 
-                    //count the number of cycles
-                    cycleCount++;
-
-                    //Find all events between the timeStamp and yellow
-                    var greenDetectionsList = aggDetections
-                        .Where(x => x.Timestamp >= timeStamp && x.Timestamp <= yellow.Timestamp)
-                        .OrderBy(x => x.Timestamp).ToList();
-                    if (!greenDetectionsList.Any())
+                    // A fully covered cycle contributes zero seconds and no detections to the averages.
+                    if (greenDuration == TimeSpan.Zero)
                         continue;
-                    //maybe add a catch here where you make sure the BinValue list has as many indexes as it would need to cover the whole timeStamp (and add more if not)
-                    //****or maybe add a catch inside the foreach loop below that checks if the intended index exists - and add enough to make sure it does ****
 
-                    //add 1 to the bin value for each detection occuring during timeStamp
-                    foreach (var detection in greenDetectionsList)
+                    var greenDetections = aggDetections
+                        .Where(x => x.Timestamp >= effectiveGreenStart && x.Timestamp <= yellow.Timestamp);
+                    foreach (var detection in greenDetections)
                     {
-                        TimeSpan timeSinceGreenStart = detection.Timestamp - timeStamp;
+                        TimeSpan timeSinceGreenStart = detection.Timestamp - effectiveGreenStart;
                         var yAxisBinNumber = (int)(timeSinceGreenStart.TotalSeconds / options.YAxisBinSize);
                         if (BinValueList.Count <= yAxisBinNumber)
                         {
@@ -141,7 +123,7 @@ namespace Utah.Udot.Atspm.Business.GreenTimeUtilization
                     }
                 }
 
-                createStack(bins, BinValueList, cycleCount, xAxisBinNumber);
+                createStack(bins, BinValueList, greenDurationList.Count, xAxisBinNumber);
                 averageSplits.Add(new DataPointForDouble(StartBinTime, greenDurationList.Average()));
             }
 
@@ -248,43 +230,23 @@ namespace Utah.Udot.Atspm.Business.GreenTimeUtilization
                 return spanYellowRed.TotalSeconds;
             }
         }
-        IEnumerable<IndianaEvent> CheckProtectedGreens(IEnumerable<IndianaEvent> gPermissiveEvents, IEnumerable<IndianaEvent> yPermissiveEvents, IEnumerable<IndianaEvent> gProtectedEvents, IEnumerable<IndianaEvent> yProtectedEvents)
+
+        private static DateTime GetEffectiveGreenStart(
+            DateTime greenStart, DateTime yellowStart, IReadOnlyList<IndianaEvent> protectedEvents)
         {
-            foreach (var gPermissive in gPermissiveEvents)
-            {
-                var gProtected = gProtectedEvents.Where(x => x.Timestamp == gPermissive.Timestamp).OrderBy(x => x.Timestamp)
-                .FirstOrDefault();
-                if (gProtected == null)
-                {
-                    continue;
-                }
-                var yProtected = yProtectedEvents.Where(x => x.Timestamp > gProtected.Timestamp).OrderBy(x => x.Timestamp)
-                .FirstOrDefault();
-                if (yProtected == null)
-                {
-                    continue;
-                }
-                var yPermissive = yPermissiveEvents
-                    .Where(x => x.Timestamp > gPermissive.Timestamp)
-                    .OrderBy(x => x.Timestamp)
-                    .FirstOrDefault();
-                if (yPermissive == null)
-                {
-                    continue;
-                }
-                if (yPermissive.Timestamp > yProtected.Timestamp)
-                {
-                    gPermissive.Timestamp = yProtected.Timestamp;
-                }
-                else
-                {
-                    gPermissive.Timestamp = yPermissive.Timestamp;
-                }
-            }
+            // Adjust the permissive start only when both greens begin together.
+            if (!protectedEvents.Any(e => e.EventCode == 1 && e.Timestamp == greenStart))
+                return greenStart;
 
-            return gPermissiveEvents.OrderBy(x => x.Timestamp);
+            // A new green before yellow means the matched cycle is missing its protected yellow.
+            var nextProtectedEvent = protectedEvents
+                .Where(e => e.Timestamp > greenStart)
+                .MinBy(e => e.Timestamp);
+            if (nextProtectedEvent?.EventCode != 8)
+                return greenStart;
+
+            return nextProtectedEvent.Timestamp < yellowStart ? nextProtectedEvent.Timestamp : yellowStart;
         }
-
 
     }
 }
