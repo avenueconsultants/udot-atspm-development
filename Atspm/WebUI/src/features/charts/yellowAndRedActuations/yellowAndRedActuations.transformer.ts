@@ -44,13 +44,100 @@ import {
   YellowAndRedActuationsPlan,
 } from './types'
 
+// The review API withholds violation metrics for long-zone radar. Count the
+// plotted detector activations separately. A detector hit does not prove a crossing.
+function radarSummary(
+  data: RawYellowAndRedActuationsData,
+  severeLevelSeconds?: number
+) {
+  if (
+    !data.warnings?.some((w) =>
+      w.startsWith('measureNotApplicable: long-zone stop-bar radar')
+    ) ||
+    data.totalViolations != null ||
+    data.severeViolations != null
+  )
+    return
+
+  const warning =
+    'Long-zone stop-bar radar records activations. Vehicle violations cannot be determined.'
+  const unavailable = {
+    warning,
+    info: 'Radar activation counts unavailable for this interval.',
+  }
+  if (!data.yellowEvents.length) return unavailable
+
+  // Both series use seconds from the start of yellow. Match each detector
+  // to its own cycle, preserving the API's strict "after" threshold.
+  const cycles = new Map<number, number>()
+  for (const { timestamp, value } of data.yellowEvents) {
+    const start = Date.parse(timestamp)
+    if (
+      !Number.isFinite(start) ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      cycles.has(start)
+    )
+      return unavailable
+    cycles.set(start, value)
+  }
+  let total = 0
+  let severe = 0
+  const threshold =
+    severeLevelSeconds != null &&
+    Number.isFinite(severeLevelSeconds) &&
+    severeLevelSeconds >= 0
+      ? severeLevelSeconds
+      : undefined
+  for (const { timestamp, value } of data.detectorEvents) {
+    if (!Number.isFinite(value) || value < 0) return unavailable
+    const start = Date.parse(timestamp) - Math.round(value * 1000)
+    // Timestamps can have fractional milliseconds that Date.parse truncates.
+    const yellow =
+      cycles.get(start) ?? cycles.get(start - 1) ?? cycles.get(start + 1)
+    if (yellow == null) return unavailable
+    if (value > yellow) total++
+    if (threshold != null && value > yellow + threshold) severe++
+  }
+  if (
+    data.yellowLightOccurences != null &&
+    data.detectorEvents.length - total !== data.yellowLightOccurences
+  )
+    return unavailable
+  const severeText =
+    threshold == null
+      ? 'Severe threshold unavailable'
+      : 'Severe (>' + threshold + ' s): ' + severe.toLocaleString()
+  return {
+    warning,
+    info:
+      'Radar activations after red: ' +
+      total.toLocaleString() +
+      '   •   ' +
+      severeText +
+      '   •   During yellow: ' +
+      (data.detectorEvents.length - total).toLocaleString(),
+  }
+}
+
 export default function transformYellowAndRedActuationsData(
   response: RawYellowAndRedActuationsResponse
 ): TransformedChartResponse {
   const charts = response.data.map((data) => {
-    const chartOptions = transformData(data)
+    const radar = radarSummary(data, response.severeLevelSeconds)
+    const chartOptions = transformData(data, radar?.info)
     return {
       chart: chartOptions,
+      ...(radar
+        ? {
+            notice:
+              data.approachDescription +
+              '. ' +
+              radar.warning +
+              ' ' +
+              radar.info,
+          }
+        : {}),
     }
   })
 
@@ -62,20 +149,25 @@ export default function transformYellowAndRedActuationsData(
   }
 }
 
-function transformData(data: RawYellowAndRedActuationsData) {
+function transformData(
+  data: RawYellowAndRedActuationsData,
+  radarInfo?: string
+) {
   const { plans, yellowEvents, redClearanceEvents, detectorEvents } = data
 
-  const info = createInfoString(
-    ['Total Violations: ', data.totalViolations?.toLocaleString() ?? 'N/A'],
-    [
-      'Severe Violations (SV): ',
-      data.severeViolations?.toLocaleString() ?? 'N/A',
-    ],
-    [
-      'Yellow Light Occurrences (YLO): ',
-      data.yellowLightOccurences?.toLocaleString() ?? 'N/A',
-    ]
-  )
+  const info =
+    radarInfo ??
+    createInfoString(
+      ['Total Violations: ', data.totalViolations?.toLocaleString() ?? 'N/A'],
+      [
+        'Severe Violations (SV): ',
+        data.severeViolations?.toLocaleString() ?? 'N/A',
+      ],
+      [
+        'Yellow Light Occurrences (YLO): ',
+        data.yellowLightOccurences?.toLocaleString() ?? 'N/A',
+      ]
+    )
 
   const titleHeader = `Yellow And Red Actuations \n${data.locationDescription} - ${data.approachDescription}`
   const dateRange = formatChartDateTimeRange(data.start, data.end)

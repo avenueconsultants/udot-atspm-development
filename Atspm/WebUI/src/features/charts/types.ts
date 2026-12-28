@@ -32,6 +32,7 @@ interface ApproachVolumeChart {
 }
 
 export interface StandardChart {
+  notice?: string
   chart: ExtendedEChartsOption
 }
 
