@@ -1,6 +1,6 @@
 import ApacheEChart from '@/features/charts/components/apacheEChart'
 import { TransformedDefaultResponse } from '@/features/charts/types'
-import { Box, Paper, useTheme } from '@mui/material'
+import { Box, Paper, useMediaQuery, useTheme } from '@mui/material'
 
 export interface DefaultChartResultsProps {
   chartData: TransformedDefaultResponse
@@ -14,6 +14,7 @@ export default function DefaultChartResults({
   chartComponent: ChartComponent = ApacheEChart,
 }: DefaultChartResultsProps) {
   const theme = useTheme()
+  const narrow = useMediaQuery('(max-width:648px)')
 
   return (
     <>
@@ -21,11 +22,22 @@ export default function DefaultChartResults({
         <Box
           key={index}
           ref={refs[index]}
+          role="region"
+          aria-label={
+            'Chart ' + (index + 1) + ' of ' + chartData.data.charts.length
+          }
+          tabIndex={narrow ? 0 : undefined}
           sx={{
             maxHeight: '1000px',
             transition: 'max-height .5s',
-            overflow: 'hidden',
-            minWidth: '600px',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+            minWidth: 0,
+            maxWidth: '100%',
+            '&:focus-visible': {
+              outline: '2px solid currentColor',
+              outlineOffset: -2,
+            },
           }}
         >
           <Paper
@@ -33,7 +45,8 @@ export default function DefaultChartResults({
               p: 2,
               my: 2,
               height: chartWrapper.chart.displayProps?.height || '200px',
-              width: '100%',
+              width: 'calc(100% - 2px)',
+              minWidth: 600,
               marginLeft: '2px',
               backgroundColor: chartWrapper.chart.displayProps
                 ?.isPermissivePhase

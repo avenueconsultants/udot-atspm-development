@@ -12,7 +12,7 @@ import {
   Typography,
   useTheme,
 } from '@mui/material'
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 interface ChartListProps {
   charts: StandardChart[]
@@ -20,8 +20,14 @@ interface ChartListProps {
   isDisabled: boolean
 }
 
-function IndividualChartControls({ charts, chartRefs, isDisabled }: ChartListProps) {
+function IndividualChartControls({
+  charts,
+  chartRefs,
+  isDisabled,
+}: ChartListProps) {
   const theme = useTheme()
+  const listId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   const [dropdownOpen, setDropdownOpen] = useState(false)
 
   const handleDropdownToggle = () => {
@@ -64,17 +70,18 @@ function IndividualChartControls({ charts, chartRefs, isDisabled }: ChartListPro
     if (!chartRef?.current) return
     const isCurrentlyVisible = newVisibility[index]
     const targetHeight = isCurrentlyVisible ? '1000px' : '0px'
+    chartRef.current.inert = !isCurrentlyVisible
     chartRef.current.style.maxHeight = targetHeight
   }
 
   return (
     <>
       <Button
-        aria-label="more"
-        aria-haspopup="true"
+        ref={trigger}
+        aria-expanded={dropdownOpen}
+        aria-controls={dropdownOpen ? listId : undefined}
         onClick={handleDropdownToggle}
         disabled={isDisabled}
-
         endIcon={dropdownOpen ? <ArrowDropUpIcon /> : <ArrowDropDownIcon />}
         sx={{
           mx: '2px',
@@ -95,9 +102,21 @@ function IndividualChartControls({ charts, chartRefs, isDisabled }: ChartListPro
       {dropdownOpen ? (
         <ClickAwayListener onClickAway={handleCloseDropdown}>
           <List
+            id={listId}
+            aria-label="Charts"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                handleCloseDropdown()
+                trigger.current?.focus()
+              }
+            }}
             sx={{
               position: 'absolute',
               top: '100%',
+              maxWidth: '100%',
+              maxHeight: '60vh',
+              overflowY: 'auto',
               right: 0,
               backgroundColor: theme.palette.background.paper,
               boxShadow: 2,
@@ -110,7 +129,14 @@ function IndividualChartControls({ charts, chartRefs, isDisabled }: ChartListPro
                 key={index}
                 sx={{ display: 'flex', justifyContent: 'space-between' }}
               >
-                <IconButton onClick={() => toggleChartVisibility(index)}>
+                <IconButton
+                  aria-label={
+                    (chartsVisibility[index] ? 'Hide ' : 'Show ') +
+                    (getChartDescription(chartWrapper) ||
+                      'Chart ' + (index + 1))
+                  }
+                  onClick={() => toggleChartVisibility(index)}
+                >
                   {chartsVisibility[index] ? (
                     <VisibilityOutlinedIcon fontSize="small" />
                   ) : (
@@ -118,8 +144,6 @@ function IndividualChartControls({ charts, chartRefs, isDisabled }: ChartListPro
                   )}
                 </IconButton>
                 <Button
-                  aria-label="more"
-                  aria-haspopup="true"
                   onClick={() => scrollToChart(index)}
                   sx={{
                     mx: '2px',
@@ -133,7 +157,8 @@ function IndividualChartControls({ charts, chartRefs, isDisabled }: ChartListPro
                     fontSize={'.8rem'}
                     sx={{ textTransform: 'none' }}
                   >
-                    {getChartDescription(chartWrapper)}
+                    {getChartDescription(chartWrapper) ||
+                      'Chart ' + (index + 1)}
                   </Typography>
                 </Button>
               </ListItem>

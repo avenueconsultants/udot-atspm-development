@@ -116,6 +116,109 @@ async function scan(page, state, sample = false) {
   )
 }
 
+async function scanGeneratedCharts(page, entry) {
+  const location = process.env.A11Y_CHART_LOCATION
+  if (!location) return
+  const start = process.env.A11Y_CHART_START
+  const end = process.env.A11Y_CHART_END
+  if (!(Date.parse(start) < Date.parse(end)))
+    throw Error('Provide a valid chart start and end')
+  report.chartExample = { location, start, end }
+  const width = page.viewportSize().width
+  for (const [chartType, name, endpoint] of [
+    [
+      'PurduePhaseTermination',
+      'Purdue Phase Termination',
+      'PurduePhaseTermination',
+    ],
+    [
+      'YellowAndRedActuations',
+      'Yellow and Red Actuations',
+      'YellowRedActivations',
+    ],
+  ]) {
+    const state = '/performance-measures ' + name + ' (' + location + ')'
+    const target = new URL('/performance-measures', base)
+    target.search = new URLSearchParams({
+      location,
+      chartType,
+      start,
+      end,
+    }).toString()
+    try {
+      await page.goto(target.href, { waitUntil: 'domcontentloaded' })
+      await page.waitForFunction(
+        ({ location, chartType }) => {
+          const values = Array.from(
+            document.querySelectorAll('input'),
+            (input) => input.value
+          )
+          return (
+            values.some((value) => value.startsWith(location + ' - ')) &&
+            values.includes(chartType)
+          )
+        },
+        { location, chartType }
+      )
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname.endsWith(
+              '/' + endpoint + '/GetReportData'
+            ) && r.request().method() === 'POST',
+          { timeout: 60000 }
+        ),
+        page
+          .getByRole('button', { name: 'Generate Charts', exact: true })
+          .click(),
+      ])
+      if (!response.ok()) throw Error('Chart request failed')
+      const expected =
+        chartType === 'PurduePhaseTermination'
+          ? 1
+          : (await response.json()).length
+      if (!expected) throw Error('No charts returned')
+      await page.waitForFunction(
+        (n) => document.querySelectorAll('[_echarts_instance_]').length === n,
+        expected
+      )
+      await page.addScriptTag({ content: axe.source })
+      await scan(page, state)
+      const firstChart = page.getByRole('region', {
+        name: 'Chart 1 of ' + expected,
+        exact: true,
+      })
+      if (await firstChart.evaluate((el) => el.scrollWidth > el.clientWidth)) {
+        await firstChart.focus()
+        await page.keyboard.press('ArrowRight')
+        await page.waitForFunction(
+          (el) => el.scrollLeft > 0,
+          await firstChart.elementHandle()
+        )
+      }
+      const toggle = page.getByRole('button', { name: 'Charts', exact: true })
+      if (expected > 1) {
+        await toggle.press('Enter')
+        const list = page.getByRole('list', { name: 'Charts' })
+        await list.waitFor()
+        await page.keyboard.press('Tab')
+        await list.locator('button:focus').waitFor()
+        await scan(page, state + ' controls')
+        await page.keyboard.press('Escape')
+        await toggle.and(page.locator(':focus')).waitFor()
+      }
+    } catch {
+      entry.status = 'error'
+      report.errors.push({
+        path: state,
+        width,
+        message: 'Generated chart or keyboard checks did not complete',
+      })
+      console.error(state, width, 'Chart check failed')
+    }
+  }
+}
+
 async function visit(page, route, entry) {
   const { path, ready, destination } = route
   const target = new URL(route.url ?? path, base)
@@ -139,7 +242,13 @@ async function visit(page, route, entry) {
     url.origin === base.origin &&
     ['/login', '/unauthorized'].includes(url.pathname) &&
     url.pathname !== path
-  const marker = page.locator(ready).first()
+  const deviceError = page
+    .getByRole('alert')
+    .filter({ hasText: 'Error returning data' })
+  const devicePage = path === '/admin/device-configurations'
+  const marker = devicePage
+    ? page.locator(ready).or(deviceError).first()
+    : page.locator(ready).first()
   // Only count the requested page after hydration. A permission check can navigate
   // away even when the server returned 200 for the original URL.
   if (usesSession(path)) {
@@ -157,6 +266,19 @@ async function visit(page, route, entry) {
   const current = new URL(page.url())
   if (current.origin !== base.origin || current.pathname !== path)
     throw Error('Unexpected navigation')
+  if (devicePage && (await deviceError.isVisible())) {
+    entry.status = 'error'
+    entry.reason =
+      'The device table was unavailable. Only the error screen was scanned.'
+    report.errors.push({
+      path,
+      width: page.viewportSize().width,
+      message: entry.reason,
+    })
+    await page.addScriptTag({ content: axe.source })
+    await scan(page, path + ' (error state)')
+    return
+  }
   if (path === '/user/profile' && storageState) {
     // A profile can render before its account request finishes.
     await page
@@ -193,6 +315,7 @@ async function visit(page, route, entry) {
     await page.waitForTimeout(600)
     await scan(page, path + ' ' + name)
   }
+  if (path === '/performance-measures') await scanGeneratedCharts(page, entry)
   if (path === '/time-space-diagrams') {
     await page.getByRole('tab', { name: '50th Percentile' }).click()
     await page

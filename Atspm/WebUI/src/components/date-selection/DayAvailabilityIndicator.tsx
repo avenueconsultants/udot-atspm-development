@@ -1,11 +1,15 @@
 import type { CalendarDayAvailability } from '@/features/dataAvailability/types'
 import { Badge, Box, Tooltip, Typography } from '@mui/material'
-import type { ReactNode } from 'react'
+import { cloneElement, type ReactElement, type ReactNode } from 'react'
 
 interface DayAvailabilityIndicatorProps {
   availability?: CalendarDayAvailability
   isMissing?: boolean
-  children: ReactNode
+  children: ReactElement<{
+    day: Date
+    children?: ReactNode
+    'aria-label'?: string
+  }>
 }
 
 export default function DayAvailabilityIndicator({
@@ -67,6 +71,7 @@ export default function DayAvailabilityIndicator({
 
   return (
     <Tooltip
+      describeChild
       title={tooltipTitle}
       enterDelay={500}
       arrow
@@ -84,9 +89,32 @@ export default function DayAvailabilityIndicator({
         arrow: { sx: { color: 'background.paper' } },
       }}
     >
-      <Badge overlap="circular" badgeContent={badgeContent}>
-        {children}
-      </Badge>
+      {/* Keep the picker gridcell directly under its row, including on marked days. */}
+      {cloneElement(children, {
+        'aria-label': [
+          children.props['aria-label'] ??
+            children.props.day.toLocaleDateString(undefined, {
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+            }),
+          isFullRouteMissing ? 'No data available' : missingLocationLabel,
+        ].join(', '),
+        children: (
+          <Badge
+            overlap="circular"
+            badgeContent={badgeContent}
+            sx={{
+              width: '100%',
+              height: '100%',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {children.props.children ?? children.props.day.getDate()}
+          </Badge>
+        ),
+      })}
     </Tooltip>
   )
 }

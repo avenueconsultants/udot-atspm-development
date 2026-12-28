@@ -35,6 +35,13 @@ describe('MultiDayCalendar', () => {
       </LocalizationProvider>
     )
 
+    for (const date of [
+      /11.*1 location missing data/i,
+      /12.*No data available/i,
+    ]) {
+      const day = screen.getByRole('gridcell', { name: date })
+      expect(day.parentElement).toHaveAttribute('role', 'row')
+    }
     expect(
       screen.getByRole('img', { name: '1 location missing data' })
     ).toHaveTextContent('◐')

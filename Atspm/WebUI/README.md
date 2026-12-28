@@ -52,6 +52,8 @@ The runner discovers Next.js pages from `src/pages`, excluding API handlers and 
 
 Each target is checked at 1440 and 320 CSS pixels. A redirect to login or unauthorized access does not count as a completed scan. SSO checks the cancellation redirect only. Additional scans include the first FAQ disclosure, login validation, navigation, the Reports menu, the 50th percentile view, profile editing, location tabs and watchdog tabs. Initial page scans do not cover every data state, modal, chart, role or complete workflow.
 
+To scan generated Purdue Phase Termination and Yellow and Red Actuations charts, set `A11Y_CHART_LOCATION` to a location identifier with event data and `A11Y_CHART_START` and `A11Y_CHART_END` to local ISO date-times before running `npm run test:a11y`. The runner checks the rendered charts at both widths and tests the Charts disclosure for multi-chart results.
+
 If the local speed service is unavailable, set `$env:A11Y_SPEED_FIXTURES = '1'` to run additional browser-local sample checks on impact and segment pages. The runner labels these scans and keeps live coverage gaps open. Sample data is limited to localhost and 127.0.0.1 and is skipped when SPEED_URL is configured.
 
 Set A11Y_OUTPUT to a separate directory for each role if you want to keep reports side by side. By default, each run replaces `coverage/accessibility.html` (expandable details), `coverage/accessibility.pdf` (print summary) and `coverage/accessibility.json` (machine-readable results). The inventory shows both widths, reasons for blocked pages, and which routes were only partially checked. Review reports for sensitive content before sharing. The checkout revision identifies the test code. Record the deployed build separately if it differs.

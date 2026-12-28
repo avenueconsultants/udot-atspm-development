@@ -32,12 +32,7 @@ export default function ChartsToolbox({
 }: GeneralChartsControllerProps) {
   const theme = useTheme()
 
-  const {
-    syncZoom,
-    setSyncZoom,
-    showBinStepLines,
-    setShowBinStepLines,
-  } =
+  const { syncZoom, setSyncZoom, showBinStepLines, setShowBinStepLines } =
     useChartsStore()
   const showBinStepLineToggle = supportsBinStepLineToggle(chartType)
 
@@ -46,7 +41,8 @@ export default function ChartsToolbox({
       sx={{
         position: 'sticky',
         top: -5,
-        marginTop: '-50px',
+        marginTop: { xs: 1, md: '-50px' },
+        maxWidth: '100%',
         zIndex: 1000,
         backgroundColor: '#D3D3D3',
         width: 'fit-content',
@@ -54,7 +50,14 @@ export default function ChartsToolbox({
       }}
     >
       <Toolbar variant="dense" sx={{ px: 1 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            width: '100%',
+          }}
+        >
           <FormControlLabel
             control={
               <Checkbox

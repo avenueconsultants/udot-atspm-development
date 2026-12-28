@@ -149,8 +149,9 @@ function renderHtml(r, css) {
   ]
     .map(([n, t]) => '<div><b>' + n + '</b>' + t + '</div>')
     .join('')}</section>
-<p><strong>${r.routes.length} route targets</strong> · ${totals.scanned} scanned at both widths · ${totals.redirect} redirects · ${totals.blocked} blocked · ${totals.partial} partial · ${totals.error} errors</p>
+<p><strong>${r.routes.length} route targets</strong> · ${totals.scanned} scanned at both widths · ${totals.redirect} redirects · ${totals.blocked} blocked · ${totals.partial} partial · ${totals.error} with errors</p>
 ${sampleCount ? '<p>Of these scans, ' + (scans.length - sampleCount) + ' used the local application and ' + sampleCount + ' used sample speed records. Sample checks cover interface behavior only and leave live coverage gaps open.</p>' : ''}
+${r.chartExample ? '<p>Generated charts for location ' + esc(r.chartExample.location) + ' from ' + esc(r.chartExample.start) + ' to ' + esc(r.chartExample.end) + '. Narrow charts are checked for keyboard scrolling. Multi-chart controls are checked with Enter, Tab and Escape.</p>' : ''}
 <aside><strong>${failed ? 'Automated checks failed.' : gaps ? 'Route coverage is incomplete.' : 'Automated checks passed.'} Manual review remains open.</strong> Session mode — ${esc(r.session)}. Only the listed states were tested. They cannot establish full conformance or replace an independent assessment. Review occurrences may repeat across widths and states.</aside>
 <p>${esc(r.channel)} ${esc(r.browser)} · axe-core ${esc(r.axe)} · ${esc(r.origin)}</p>
 ${r.errors.length ? '<h2>Test errors</h2>' : ''}

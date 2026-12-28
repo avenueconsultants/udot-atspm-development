@@ -123,13 +123,20 @@ const DevicesAdmin = () => {
   if (isLoading) {
     return (
       <Backdrop open>
-        <CircularProgress color="inherit" />
+        <CircularProgress
+          color="inherit"
+          aria-label="Loading device configurations"
+        />
       </Backdrop>
     )
   }
 
   if (!deviceConfigurations) {
-    return <div>Error returning data</div>
+    return (
+      <ResponsivePageLayout title="Device Configurations">
+        <div role="alert">Error returning data</div>
+      </ResponsivePageLayout>
+    )
   }
   const filterAssociatedObjects = (
     deviceConfigurationId: number,
