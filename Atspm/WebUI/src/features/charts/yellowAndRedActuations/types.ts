@@ -43,10 +43,10 @@ export interface RawYellowAndRedActuationsData extends BaseChartData {
   approachId: number
   approachDescription: string
   phaseNumber: number
-  totalViolations: number
-  severeViolations: number
+  totalViolations: number | null
+  severeViolations: number | null
   isPermissivePhase: boolean
-  yellowLightOccurences: number
+  yellowLightOccurences: number | null
   plans: YellowAndRedActuationsPlan[]
   redEvents: DataPoint[]
   yellowEvents: DataPoint[]

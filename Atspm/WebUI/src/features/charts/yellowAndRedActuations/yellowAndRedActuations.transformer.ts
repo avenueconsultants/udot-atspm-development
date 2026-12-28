@@ -66,11 +66,14 @@ function transformData(data: RawYellowAndRedActuationsData) {
   const { plans, yellowEvents, redClearanceEvents, detectorEvents } = data
 
   const info = createInfoString(
-    ['Total Violations: ', data.totalViolations.toLocaleString()],
-    ['Severe Violations (SV): ', data.severeViolations.toLocaleString()],
+    ['Total Violations: ', data.totalViolations?.toLocaleString() ?? 'N/A'],
+    [
+      'Severe Violations (SV): ',
+      data.severeViolations?.toLocaleString() ?? 'N/A',
+    ],
     [
       'Yellow Light Occurrences (YLO): ',
-      data.yellowLightOccurences.toLocaleString(),
+      data.yellowLightOccurences?.toLocaleString() ?? 'N/A',
     ]
   )
 
