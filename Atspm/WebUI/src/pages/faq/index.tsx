@@ -29,7 +29,11 @@ const FAQ = () => {
     <ResponsivePageLayout title="Frequently Asked Questions">
       {faqQuery.data.value.map((faq: Faq) => (
         <Accordion key={faq.id}>
-          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+          <AccordionSummary
+            id={`faq-${faq.id}-header`}
+            aria-controls={`faq-${faq.id}-content`}
+            expandIcon={<ExpandMoreIcon />}
+          >
             <Typography variant="body1" fontWeight="bold">
               {faq.header}
             </Typography>

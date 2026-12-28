@@ -32,7 +32,7 @@ import {
 } from '@mui/material'
 import Select, { SelectChangeEvent } from '@mui/material/Select'
 import type { ComponentType, Dispatch, SetStateAction } from 'react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 import { RampMeteringChartOptions } from '../../rampMetering/components/RampMeteringChartOptions'
 
 type ChartOptionsComponentProps = {
@@ -113,6 +113,7 @@ const SelectChart = ({
   chartOptions,
   location,
 }: SelectChartProps) => {
+  const measureLabelId = useId()
   const { data: chartDefaultsData, isLoading } = useChartDefaults()
   const { data: measureTypesData } = useGetMeasureTypes()
 
@@ -251,17 +252,12 @@ const SelectChart = ({
   return (
     <>
       <FormControl fullWidth sx={{ mb: 1 }}>
-        <InputLabel
-          htmlFor="measure-type-select"
-          id="measure-type-select-label"
-        >
+        <InputLabel id={measureLabelId}>
           {location ? 'Measure' : 'Please select a location'}
         </InputLabel>
         <Select
-          labelId="measure-type-select-label"
-          id="measure-type-select"
+          labelId={measureLabelId}
           label="Measure"
-          inputProps={{ id: 'measure-type-select' }}
           value={chartType && chartType in availableCharts ? chartType : ''}
           onChange={handleChartTypeChange}
           disabled={!location}

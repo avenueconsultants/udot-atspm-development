@@ -7,6 +7,7 @@ const pages = [
   ['/login', '#password'],
   ['/register', '#firstName'],
   ['/password-reset', 'form #email'],
+  ['/faq', '.MuiAccordionSummary-root'],
   ['/about', 'text=About ATSPM'],
   ['/unauthorized', 'text=Unauthorized Access'],
   ['/performance-measures', '[role="tab"]'],
@@ -46,7 +47,14 @@ async function checkReports(page) {
       .getByRole('menuitem', { name: 'Pedestrian Activity' })
       .waitFor({ timeout: 3000 })
     await menu.locator('[role=menuitem]:focus').waitFor({ timeout: 3000 })
-    if (key === 'Enter') await scan(page, '/login Reports')
+    if (key === 'Enter') {
+      await scan(page, '/login Reports')
+      await page.keyboard.press('ArrowDown')
+      await menu
+        .getByRole('menuitem', { name: 'Pedestrian Activity' })
+        .and(page.locator(':focus'))
+        .waitFor({ timeout: 3000 })
+    }
     await page.keyboard.press('Escape')
     await reports.and(page.locator(':focus')).waitFor({ timeout: 3000 })
     if ((await reports.getAttribute('aria-expanded')) !== 'false')
@@ -123,6 +131,12 @@ try {
         await page.getByRole('button', { name: 'User Menu' }).waitFor()
         await page.addScriptTag({ content: axe.source })
         await scan(page, path)
+        if (path === '/faq') {
+          const question = page.locator('.MuiAccordionSummary-root').first()
+          await question.press('Enter')
+          await page.getByRole('region').first().waitFor()
+          await scan(page, path + ' expanded')
+        }
         if (path === '/register') {
           await page.getByRole('button', { name: 'Show password' }).click()
           await page.getByRole('button', { name: 'Hide password' }).click()

@@ -1,6 +1,7 @@
 import { SearchLocation as Location } from '@/api/config'
 import { Filters } from '@/features/locations/components/selectLocation/SelectLocation'
 import { Autocomplete, Badge, TextField, Tooltip } from '@mui/material'
+import { visuallyHidden } from '@mui/utils'
 import match from 'autosuggest-highlight/match'
 import parse from 'autosuggest-highlight/parse'
 import { useState } from 'react'
@@ -72,9 +73,17 @@ const LocationInput = ({
       badgeContent={
         <Tooltip
           title={`${amountOfFiltersApplied} filter(s) applied`}
+          describeChild
           placement="top"
         >
-          <span>{amountOfFiltersApplied}</span>
+          <span role="status">
+            {amountOfFiltersApplied}
+            <span style={visuallyHidden}>
+              {amountOfFiltersApplied === 1
+                ? ' filter applied'
+                : ' filters applied'}
+            </span>
+          </span>
         </Tooltip>
       }
       sx={{ width: '100%' }}

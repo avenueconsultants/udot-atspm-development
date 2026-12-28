@@ -22,6 +22,22 @@ The `pages/api` directory is mapped to `/api/*`. Files in this directory are tre
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
+## WCAG 2.1 A and AA browser checks
+
+Use a configured English instance with the public Reports menu, a working configuration API and at least one FAQ. Run from this WebUI directory with Chrome installed. Set A11Y_URL to the local web gateway, including its port. The default is http://localhost:3000.
+
+```powershell
+npm ci
+$env:A11Y_URL = 'http://127.0.0.1:3191'
+npm run test:a11y
+```
+
+Set A11Y_BROWSER to msedge to use installed Edge. The runner starts fresh signed-out browser contexts at 1440 and 320 CSS pixels wide. It checks login, registration, password reset, FAQ, About, unauthorized access and Performance Measures. It also checks empty login validation, password visibility, the first FAQ disclosure, and focus movement in and out of the Reports menu. It uses an empty login form and creates no account.
+
+The runner overwrites `coverage/accessibility.json`. It exits unsuccessfully for axe violations, horizontal page overflow, failed interactions or pages that fail to load. Check `errors` for coverage gaps and review `incomplete` findings manually. Save a copy with the tested commit ID and environment for each release.
+
+Before claiming conformance, verify full workflows with representative data, authenticated roles, assistive technology, zoom, text spacing and supported languages and devices. Include maps, charts, downloaded content and any separately delivered mobile applications. Browser checks cover only the states exercised above.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
