@@ -70,7 +70,8 @@ const MarkerItem = memo(
         : marker.locationTypeId === 2
           ? styles.rampMeterLocationLabel
           : styles.defaultLocationLabel
-    const locationIdentifier = marker.locationIdentifier?.trim()
+    const locationIdentifier =
+      marker.locationIdentifier?.trim() || String(marker.id)
 
     const eventHandlers = useMemo(
       () => ({
@@ -82,6 +83,7 @@ const MarkerItem = memo(
 
     return (
       <Marker
+        title={'Location ' + locationIdentifier}
         position={position}
         icon={icon}
         eventHandlers={eventHandlers}
@@ -89,6 +91,12 @@ const MarkerItem = memo(
         zIndexOffset={isHighlighted ? 1000 : 0}
       >
         <Tooltip
+          eventHandlers={{
+            add: (e) =>
+              e.target
+                .getElement()
+                ?.setAttribute('aria-label', 'Location ' + locationIdentifier),
+          }}
           permanent
           direction={'right'}
           offset={[-8, -22]}

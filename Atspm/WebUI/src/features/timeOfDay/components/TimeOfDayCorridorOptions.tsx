@@ -158,7 +158,7 @@ export default function TimeOfDayCorridorOptions({
                 <Chip
                   size="small"
                   label={options.selectedLocations.length}
-                  aria-label={`${options.selectedLocations.length} selected locations`}
+                  role="status"
                   sx={{ height: 22, minWidth: 28 }}
                 />
               </Stack>

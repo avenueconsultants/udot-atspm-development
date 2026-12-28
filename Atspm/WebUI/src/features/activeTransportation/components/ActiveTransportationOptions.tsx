@@ -48,9 +48,21 @@ export const ActiveTransportationOptions = ({
 }: ActiveTransportationOptionsProps) => {
   return (
     <Box>
-      <Box sx={{ display: 'flex', flexDirection: 'row', gap: 2 }}>
-        <Paper sx={{ p: 3, display: 'flex', flexDirection: 'row' }}>
-          <Box sx={{ width: '400px' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', lg: 'row' },
+          gap: 2,
+        }}
+      >
+        <Paper
+          sx={{
+            p: { xs: 1, sm: 3 },
+            display: 'flex',
+            flexDirection: { xs: 'column', lg: 'row' },
+          }}
+        >
+          <Box sx={{ width: '400px', maxWidth: '100%' }}>
             <MultipleLocationsSelect
               selectedLocations={locations}
               setLocations={setLocations}
@@ -82,8 +94,9 @@ export const ActiveTransportationOptions = ({
           />
 
           <FormControl fullWidth>
-            <InputLabel htmlFor="time-unit-input">Time Unit</InputLabel>
+            <InputLabel id="time-unit-input-label">Time Unit</InputLabel>
             <Select
+              labelId="time-unit-input-label"
               value={timeUnit}
               label="Time Unit"
               onChange={(e) => setTimeUnit(e.target.value)}

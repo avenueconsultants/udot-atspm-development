@@ -553,7 +553,7 @@ const SegmentAdminPage = () => {
           flexDirection: 'column',
           margin: 'auto',
           maxWidth: '1550px',
-          minWidth: '375px',
+          minWidth: 0,
           [theme.breakpoints.down('md')]: {},
         }}
       >

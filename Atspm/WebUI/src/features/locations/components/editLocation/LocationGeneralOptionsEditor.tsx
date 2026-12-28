@@ -235,6 +235,7 @@ const LocationGeneralOptionsEditor = () => {
                       }
                       label={
                         <Tooltip
+                          describeChild
                           title={
                             'Allow charts to be displayed for this location. If disabled, the location will not be visible in the charts section.'
                           }

@@ -16,8 +16,9 @@ export const TimeSpaceAverageRouteSelect = ({ handler }: Props) => (
         ? {
             boxSizing: 'border-box',
             flex: '0 0 auto',
-            maxWidth: TIME_SPACE_AVERAGE_ROUTE_PANEL_WIDTH,
-            minWidth: TIME_SPACE_AVERAGE_ROUTE_PANEL_WIDTH,
+            maxWidth: '100%',
+            minWidth: 0,
+            overflowX: 'auto',
             width: TIME_SPACE_AVERAGE_ROUTE_PANEL_WIDTH,
           }
         : undefined

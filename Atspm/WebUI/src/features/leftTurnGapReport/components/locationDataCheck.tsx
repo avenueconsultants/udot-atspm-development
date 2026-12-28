@@ -65,7 +65,7 @@ export const LocationDataCheck = ({
             }
             sx={{ ...textFieldStyle }}
           />
-          <label>% Cycles with Ped Calls</label>
+          <label htmlFor="cycles-with-ped-outs">% Cycles with Ped Calls</label>
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

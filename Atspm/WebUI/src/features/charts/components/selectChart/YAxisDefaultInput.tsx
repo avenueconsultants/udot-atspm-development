@@ -9,7 +9,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { ChangeEvent, useEffect, useState } from 'react'
+import { ChangeEvent, useEffect, useId, useState } from 'react'
 
 interface YAxisDefaultInputProps {
   value: string | null
@@ -22,20 +22,10 @@ export const YAxisDefaultInput = ({
   handleChange,
   isMeasureDefaultView,
 }: YAxisDefaultInputProps) => {
+  const inputId = useId()
   const [inputValue, setInputValue] = useState<string | null>(value)
   const [showError, setShowError] = useState<boolean>(false)
   const { yAxisMaxStore } = useChartsStore()
-
-  const visuallyHidden: React.CSSProperties = {
-    position: 'absolute',
-    width: '1px',
-    height: '1px',
-    padding: '0px',
-    margin: '-1px',
-    overflow: 'hidden',
-    clip: 'rect(0, 0, 0, 0)',
-    border: '0px',
-  }
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const newValue = e.target.value
@@ -84,14 +74,13 @@ export const YAxisDefaultInput = ({
         marginRight: '29.3px',
       }}
     >
-      <InputLabel sx={{ color: 'black' }}>Y-Axis Chart Default</InputLabel>
+      <InputLabel htmlFor={inputId} sx={{ color: 'black' }}>
+        Y-Axis Chart Default
+      </InputLabel>
       <Box sx={{ display: 'flex' }}>
         <FormControl sx={{ width: '60px' }}>
-          <label htmlFor="yAxis-default" style={visuallyHidden}>
-            YAxis Chart Default
-          </label>
           <TextField
-            id="yAxis-default"
+            id={inputId}
             type="number"
             value={value}
             onChange={handleInputChange}
@@ -129,14 +118,13 @@ export const YAxisDefaultInput = ({
             alignItems: 'center',
           }}
         >
-          <InputLabel sx={{ color: 'black' }}>Y-Axis Max</InputLabel>
+          <InputLabel htmlFor={inputId} sx={{ color: 'black' }}>
+            Y-Axis Max
+          </InputLabel>
           <Box sx={{ display: 'flex' }}>
             <FormControl sx={{ width: '60px' }}>
-              <label htmlFor="yAxis-max" style={visuallyHidden}>
-                YAxis Max
-              </label>
               <TextField
-                id="yAxis-max"
+                id={inputId}
                 type="number"
                 value={inputValue}
                 onChange={handleInputChange}

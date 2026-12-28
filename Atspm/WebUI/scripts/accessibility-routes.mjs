@@ -19,6 +19,7 @@ const markers = {
   '/user/profile': 'input[name=email]',
   '/admin/measure-defaults': '.MuiAccordionSummary-root',
   '/admin/segments': '[role=combobox]',
+  '/data/usage': '.MuiDataGrid-root',
   '/admin/versions': 'text=Manage Data Source & Processing',
 }
 const editors = {

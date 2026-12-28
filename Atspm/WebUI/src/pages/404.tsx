@@ -1,3 +1,4 @@
+import Head from 'next/head'
 // pages/404.tsx
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -16,6 +17,9 @@ const Custom404: React.FC = () => {
         textAlign: 'center',
       }}
     >
+      <Head>
+        <title>Page not found | ATSPM</title>
+      </Head>
       <Typography variant="h1" component="h1" gutterBottom>
         404 - Page Not Found
       </Typography>

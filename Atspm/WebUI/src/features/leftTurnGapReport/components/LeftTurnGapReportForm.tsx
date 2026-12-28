@@ -63,7 +63,7 @@ const LeftTurnGapReportForm: React.FC<LeftTurnGapReportFormProps> = ({
         sx={{
           flexGrow: 1,
           padding: 3,
-          minWidth: '450px',
+          minWidth: { xs: 0, sm: 450 },
         }}
       >
         <SelectLocation
@@ -72,12 +72,12 @@ const LeftTurnGapReportForm: React.FC<LeftTurnGapReportFormProps> = ({
         />
       </StyledPaper>
 
-      <Box>
+      <Box maxWidth="100%">
         <Box
           sx={{
             display: 'flex',
             marginBottom: 2,
-            marginLeft: 2,
+            marginLeft: { xs: 0, sm: 2 },
             gap: 2,
             flexWrap: 'wrap',
           }}
@@ -150,11 +150,11 @@ const LeftTurnGapReportForm: React.FC<LeftTurnGapReportFormProps> = ({
           sx={{
             display: 'flex',
             gap: 2,
-            marginLeft: 2,
+            marginLeft: { xs: 0, sm: 2 },
             flexWrap: 'wrap',
           }}
         >
-          <Box>
+          <Box maxWidth="100%">
             <StyledPaper sx={{ padding: 3 }}>
               <SelectDateTime
                 dateFormat={'MMM dd, yyyy'}

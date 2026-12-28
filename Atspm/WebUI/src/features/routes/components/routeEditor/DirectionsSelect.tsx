@@ -91,6 +91,10 @@ const DirectionSelect = ({
   return (
     <FormControl fullWidth>
       <Select
+        inputProps={{
+          'aria-label':
+            updateType + ' direction for location ' + link.locationIdentifier,
+        }}
         error={hasErrors && !directionTypeId}
         value={
           !!formattedValue || approaches?.length === 0 ? '' : formattedValue

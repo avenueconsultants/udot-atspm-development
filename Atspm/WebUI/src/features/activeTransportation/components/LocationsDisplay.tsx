@@ -68,7 +68,11 @@ const LocationsDisplay = ({
 
   if (!locations.length) {
     return (
-      <Typography variant="body2" color="textSecondary" sx={{ width: '480px' }}>
+      <Typography
+        variant="body2"
+        color="textSecondary"
+        sx={{ width: 480, maxWidth: '100%' }}
+      >
         No locations selected
       </Typography>
     )
@@ -78,6 +82,7 @@ const LocationsDisplay = ({
     <>
       <Box
         display="flex"
+        flexWrap="wrap"
         justifyContent="space-between"
         alignItems="center"
         sx={{ mb: 1 }}
@@ -117,7 +122,7 @@ const LocationsDisplay = ({
       <Box
         sx={{
           maxHeight: '350px',
-          minWidth: '450px',
+          minWidth: { xs: 0, sm: 450 },
           maxWidth: '600px',
           overflowY: 'auto',
         }}

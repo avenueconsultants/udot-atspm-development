@@ -2,6 +2,7 @@ import RouteChecker from '@/features/charts/timeSpaceDiagram/shared/components/T
 import type { TSBaseHandler } from '@/features/charts/timeSpaceDiagram/shared/options/timeSpaceBaseHandler'
 import { useGetRouteWithExpandedLocations } from '@/features/routes/api/getRouteWithExpandedLocations'
 import { RouteLocation } from '@/features/routes/types'
+import type { SxProps, Theme } from '@mui/material'
 import {
   Alert,
   Autocomplete,
@@ -11,7 +12,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import type { SxProps, Theme } from '@mui/material'
 import type { ReactNode } from 'react'
 import { useEffect } from 'react'
 
@@ -99,10 +99,14 @@ export const TimeSpaceRouteSelect = ({
     routeData?.routeLocations
       .map((loc) => {
         const primary = loc.approaches.find(
-          (a) => a.protectedPhaseNumber === loc.primaryPhase && a.isProtectedPhaseOverlap === loc.isPrimaryOverlap
+          (a) =>
+            a.protectedPhaseNumber === loc.primaryPhase &&
+            a.isProtectedPhaseOverlap === loc.isPrimaryOverlap
         )
         const opposing = loc.approaches.find(
-          (a) => a.protectedPhaseNumber === loc.opposingPhase && a.isProtectedPhaseOverlap === loc.isOpposingOverlap
+          (a) =>
+            a.protectedPhaseNumber === loc.opposingPhase &&
+            a.isProtectedPhaseOverlap === loc.isOpposingOverlap
         )
 
         return {
@@ -221,7 +225,8 @@ export const TimeSpaceRouteSelect = ({
         {
           p: 3,
           display: 'flex',
-          minWidth: 600,
+          minWidth: 'min(100%, 600px)',
+          maxWidth: '100%',
           flexDirection: 'column',
         },
         ...(Array.isArray(paperSx) ? paperSx : paperSx ? [paperSx] : []),

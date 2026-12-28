@@ -54,6 +54,8 @@ export default function AuditBadge({
   return (
     <Tooltip arrow title={tooltip} disableInteractive>
       <Chip
+        role="group"
+        tabIndex={0}
         size={dense ? 'small' : 'medium'}
         variant="outlined"
         sx={{ backgroundColor: '#dae5f0' }}

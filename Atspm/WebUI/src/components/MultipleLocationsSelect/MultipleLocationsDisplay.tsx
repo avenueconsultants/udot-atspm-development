@@ -83,7 +83,11 @@ export default function MultipleLocationsDisplay({
 
   if (!locations.length) {
     return (
-      <Typography variant="body2" color="textSecondary" sx={{ width: '480px' }}>
+      <Typography
+        variant="body2"
+        color="textSecondary"
+        sx={{ width: 480, maxWidth: '100%' }}
+      >
         No locations selected
       </Typography>
     )
@@ -93,6 +97,7 @@ export default function MultipleLocationsDisplay({
     <>
       <Box
         display="flex"
+        flexWrap="wrap"
         justifyContent="space-between"
         alignItems="center"
         sx={{ mb: 1 }}
@@ -133,7 +138,7 @@ export default function MultipleLocationsDisplay({
       <Box
         sx={{
           maxHeight: '505px',
-          minWidth: '450px',
+          minWidth: { xs: 0, sm: 450 },
           maxWidth: '600px',
           overflowY: 'auto',
         }}

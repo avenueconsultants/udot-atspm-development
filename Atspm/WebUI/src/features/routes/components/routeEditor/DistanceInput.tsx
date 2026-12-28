@@ -76,7 +76,10 @@ const DistanceInput = ({
             endAdornment={<InputAdornment position="end">ft</InputAdornment>}
             disabled={loading}
           />
-          <Tooltip title={loading ? 'Calculating…' : 'Recalculate Distance'}>
+          <Tooltip
+            describeChild
+            title={loading ? 'Calculating…' : 'Recalculate Distance'}
+          >
             <span>
               <IconButton
                 size="small"

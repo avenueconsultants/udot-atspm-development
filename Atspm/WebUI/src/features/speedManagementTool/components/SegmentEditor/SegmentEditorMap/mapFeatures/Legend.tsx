@@ -60,6 +60,8 @@ const Legend = ({ title, items, sx }: LegendProps) => {
           </Typography>
         )}
         <IconButton
+          aria-expanded={expanded}
+          aria-label={expanded ? 'Collapse legend' : 'Expand legend'}
           size="small"
           onClick={() => setExpanded((prev) => !prev)}
           sx={{ p: 0.25 }}
@@ -83,6 +85,7 @@ const Legend = ({ title, items, sx }: LegendProps) => {
               sx={{ display: 'flex', alignItems: 'center', mb: 1 }}
             >
               <Checkbox
+                inputProps={{ 'aria-label': item.label }}
                 size="small"
                 checked={visible}
                 onChange={() => toggleLegendVisibility(key)}

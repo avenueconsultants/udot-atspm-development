@@ -103,9 +103,7 @@ const getHotspotFeatures = (hotspots: HotspotResponse): HotspotFeature[] => {
   return hotspots?.features ?? []
 }
 
-const flipHotspotCoordinates = (
-  hotspots: HotspotResponse
-): HotspotFeature[] =>
+const flipHotspotCoordinates = (hotspots: HotspotResponse): HotspotFeature[] =>
   getHotspotFeatures(hotspots).map((feature) => ({
     ...feature,
     geometry: feature.geometry
@@ -441,7 +439,10 @@ const HotspotSidebar = ({ handleRouteSelection }) => {
               <Typography variant="subtitle1" sx={{ fontWeight: 'bold' }}>
                 Hotspot Analysis
               </Typography>
-              <IconButton onClick={handleOpenPopover}>
+              <IconButton
+                aria-label="Hotspot analysis help"
+                onClick={handleOpenPopover}
+              >
                 <HelpOutlineIcon fontSize="small" />
               </IconButton>
             </Box>

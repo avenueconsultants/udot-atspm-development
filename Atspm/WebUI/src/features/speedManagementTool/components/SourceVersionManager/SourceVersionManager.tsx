@@ -32,9 +32,21 @@ export default function SourceVersionManager() {
           Choose a data source on the left to see how to update its version.
         </Typography>
 
-        <Box sx={{ display: 'flex', alignItems: 'flex-start' }}>
-          <Box sx={{ flexShrink: 0, minWidth: 300, overflowY: 'auto' }}>
-            <List>
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: { xs: 'column', md: 'row' },
+            alignItems: { xs: 'stretch', md: 'flex-start' },
+          }}
+        >
+          <Box
+            sx={{
+              flexShrink: 0,
+              minWidth: { xs: 0, md: 300 },
+              overflowY: 'auto',
+            }}
+          >
+            <List component="div">
               {SOURCE_OPTIONS.map((opt) => (
                 <ListItemButton
                   key={opt.value}
@@ -47,9 +59,13 @@ export default function SourceVersionManager() {
             </List>
           </Box>
 
-          <Divider orientation="vertical" flexItem sx={{ mx: 3 }} />
+          <Divider
+            orientation="vertical"
+            flexItem
+            sx={{ mx: 3, display: { xs: 'none', md: 'block' } }}
+          />
 
-          <Box sx={{ flex: 1, maxWidth: 800 }}>
+          <Box sx={{ flex: 1, minWidth: 0, maxWidth: 800 }}>
             {active === 1 && <AtspmSourcePanel />}
             {active === 2 && <PemsSourcePanel />}
             {active === 3 && <ClearGuideSourcePanel />}

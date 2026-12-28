@@ -32,13 +32,16 @@ export const VerifyUserOptionsComponent = ({ handler }: props) => {
             name="password"
             label="Password"
             id="password"
-            autoComplete="new-password"
+            autoComplete="current-password"
             onChange={(e) => handler.savePassword(e.target.value)}
             InputProps={{
               endAdornment: (
                 <InputAdornment position="end">
                   <IconButton
                     edge="end"
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? <VisibilityOff /> : <Visibility />}

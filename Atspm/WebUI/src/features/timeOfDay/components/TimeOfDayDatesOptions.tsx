@@ -6,15 +6,7 @@ import {
   type DayAvailabilityDataSource,
 } from '@/features/dataAvailability/useDayAvailability'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
-import {
-  Box,
-  Button,
-  Chip,
-  Divider,
-  Paper,
-  Stack,
-  Typography,
-} from '@mui/material'
+import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { differenceInCalendarDays, format, isSameDay } from 'date-fns'
 import { useEffect, useMemo, useState } from 'react'
 import type { TimeOfDayFormState } from '../types'
@@ -176,13 +168,13 @@ export default function TimeOfDayDatesOptions({
             flexDirection: 'column',
           }}
         >
-          <Divider sx={{ mb: 1 }}>
+          <Box sx={{ mb: 1, pb: 1, borderBottom: 1, borderColor: 'divider' }}>
             <Stack direction="row" alignItems="center" spacing={0.75}>
               <Typography variant="caption">Selected dates</Typography>
               <Chip
                 size="small"
                 label={options.selectedDates.length}
-                aria-label={`${options.selectedDates.length} selected dates`}
+                role="status"
                 sx={{ height: 20, minWidth: 26 }}
               />
               <Button
@@ -196,7 +188,7 @@ export default function TimeOfDayDatesOptions({
                 Clear all
               </Button>
             </Stack>
-          </Divider>
+          </Box>
           <Box
             sx={{
               flex: 1,

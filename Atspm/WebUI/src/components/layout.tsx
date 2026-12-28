@@ -29,6 +29,14 @@ export default function Layout({ children }: LayoutProps) {
             transition: 'width 0.3s ease-out',
             [theme.breakpoints.down('sm')]: {
               padding: theme.spacing(1),
+              '& .MuiPaper-root:not(.MuiPopover-paper)': { maxWidth: '100%' },
+              '& .MuiDateCalendar-root, & .MuiDayCalendar-root': {
+                maxWidth: '100%',
+              },
+              '& .MuiPickersDay-root, & .MuiDayCalendar-weekDayLabel': {
+                width: 'min(36px, 9vw)',
+                mx: '1px',
+              },
             },
             [theme.breakpoints.down('xs')]: {
               padding: theme.spacing(0),

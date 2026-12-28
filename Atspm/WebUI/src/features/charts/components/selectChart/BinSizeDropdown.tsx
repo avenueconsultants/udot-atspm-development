@@ -7,6 +7,7 @@ import {
   SelectChangeEvent,
   Typography,
 } from '@mui/material'
+import { useId } from 'react'
 
 interface BinSizeProps {
   value: string
@@ -19,7 +20,8 @@ export const BinSizeDropdown = ({
   handleChange,
   id = 'bin-size',
 }: BinSizeProps) => {
-  const labelId = `${id}-label`
+  const selectId = id + useId()
+  const labelId = selectId + '-label'
   return (
     <Box
       sx={{
@@ -27,21 +29,20 @@ export const BinSizeDropdown = ({
         justifyContent: 'space-between',
       }}
     >
-      <InputLabel sx={{ color: 'black' }} htmlFor={labelId} id={id}>
+      <InputLabel sx={{ color: 'black' }} id={labelId}>
         Bin Size
       </InputLabel>
       <Box sx={{ display: 'flex', alignItems: 'center' }}>
         <FormControl fullWidth>
           <Select
             labelId={labelId}
-            id={id}
+            id={selectId}
             label="Bin Size"
             value={value}
             onChange={handleChange}
             variant="standard"
             size="small"
             sx={{ width: '60px' }}
-            inputProps={{ id: labelId }}
           >
             <MenuItem value={5}>5</MenuItem>
             <MenuItem value={15}>15</MenuItem>

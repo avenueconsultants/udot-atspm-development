@@ -187,6 +187,8 @@ function ApproachesTab() {
         variant="outlined"
         sx={{
           display: 'flex',
+          flexWrap: 'wrap',
+          gap: 1,
           justifyContent: 'space-between',
           alignItems: 'center',
           mb: 1,
@@ -205,7 +207,7 @@ function ApproachesTab() {
             name="pedsAre1to1"
             label="Pedestrian Phases 1:1"
             checked={location?.pedsAre1to1}
-            sx={{ height: '30px' }}
+            sx={{ minHeight: '30px' }}
           />
           <Typography variant="caption" color="textSecondary">
             {location?.pedsAre1to1
@@ -213,7 +215,7 @@ function ApproachesTab() {
               : 'Pedestrian phases can be edited individually.'}
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 2 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
           <AddButton label="New Approach" onClick={handleAddApproach} />
           <Button
             variant="outlined"

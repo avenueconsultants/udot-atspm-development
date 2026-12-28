@@ -4,13 +4,16 @@ import {
   useVerifyTokenHandler,
 } from '@/features/identity/components/handlers/ChangePasswordHandler'
 import { Alert, Box, Container, Snackbar, Typography } from '@mui/material'
+import Head from 'next/head'
 
 const ChangePassword = () => {
   const validTokenHandler = useVerifyTokenHandler()
-  const changePasswordHandler = useChangePasswordHandler({resetToken:validTokenHandler.resetToken})
+  const changePasswordHandler = useChangePasswordHandler({
+    resetToken: validTokenHandler.resetToken,
+  })
 
   if (validTokenHandler.isLoadingValidity || !validTokenHandler.isValidToken) {
-    return 
+    return
   }
 
   if (
@@ -22,7 +25,10 @@ const ChangePassword = () => {
 
   return (
     <Box>
-      <Container component="main" maxWidth="xs">
+      <Head>
+        <title>Change password | ATSPM</title>
+      </Head>
+      <Container maxWidth="xs">
         <Typography variant="h1" fontWeight="bold" sx={{ textAlign: 'center' }}>
           Change Password
         </Typography>

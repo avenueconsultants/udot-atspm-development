@@ -7,12 +7,11 @@ import {
   InputLabel,
   ListItemIcon,
   MenuItem,
-  OutlinedInput,
   Select,
   SelectChangeEvent,
   SelectProps,
 } from '@mui/material'
-import { ReactNode } from 'react'
+import { ReactNode, useId } from 'react'
 
 export interface SingularListDataItems {
   id: number | string
@@ -69,7 +68,7 @@ const CustomSelect = ({
     }
   })()
 
-  const labelId = `${label.split(' ').join('').toLowerCase()}-select-label`
+  const labelId = useId()
   const isItemSelected = (itemId: number | string) => {
     if (multiple && Array.isArray(value)) {
       return (value as Array<typeof itemId>).includes(itemId)
@@ -130,20 +129,15 @@ const CustomSelect = ({
         },
       }}
     >
-      {!hideLabel && <InputLabel htmlFor={labelId}>{label}</InputLabel>}
+      {!hideLabel && <InputLabel id={labelId}>{label}</InputLabel>}
       <Select
-        inputProps={{ id: labelId }}
+        labelId={hideLabel ? undefined : labelId}
+        inputProps={hideLabel ? { 'aria-label': label } : undefined}
         name={name}
         multiple={multiple}
         value={validValue}
         onChange={onChange}
-        input={
-          <OutlinedInput
-            id={`select-${multiple ? 'multiple-chip' : 'single'}-${name}`}
-            label={hideLabel ? undefined : label}
-            inputProps={{ id: labelId }}
-          />
-        }
+        label={hideLabel ? undefined : label}
         renderValue={renderValue}
         {...rest}
       >

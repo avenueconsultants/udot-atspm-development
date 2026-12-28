@@ -3,13 +3,16 @@ import { formatInstantAsLocalDateTime } from '@/utils/dateTime'
 import { formatMs } from '@/utils/formatting'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
-import { Box, Chip } from '@mui/material'
+import { Box, Chip, LinearProgress } from '@mui/material'
 import {
   DataGrid,
+  gridFilterActiveItemsSelector,
   GridToolbarColumnsButton,
   GridToolbarContainer,
   GridToolbarExport,
   GridToolbarFilterButton,
+  useGridApiContext,
+  useGridSelector,
 } from '@mui/x-data-grid'
 import { GridColDef } from '@mui/x-data-grid/models/colDef/gridColDef'
 import React from 'react'
@@ -84,12 +87,15 @@ export default function UsageTable({ isLoading, rows }: UsageTableProps) {
     []
   )
 
+  if (isLoading && !rows.length)
+    return <LinearProgress aria-label="Loading usage records" />
   return (
     <Box sx={{ height: 720 }}>
       <DataGrid
         rows={rows}
         columns={columns}
-        loading={isLoading}
+        aria-label="Usage records"
+        aria-busy={isLoading}
         slots={{ toolbar: UsageGridToolbar }}
         disableRowSelectionOnClick
         hideFooterSelectedRowCount
@@ -104,10 +110,14 @@ export default function UsageTable({ isLoading, rows }: UsageTableProps) {
 }
 
 function UsageGridToolbar() {
+  const apiRef = useGridApiContext()
+  const filters = useGridSelector(apiRef, gridFilterActiveItemsSelector)
   return (
     <GridToolbarContainer sx={{ px: 1, py: 0.5, gap: 1 }}>
       <GridToolbarColumnsButton />
-      <GridToolbarFilterButton />
+      <GridToolbarFilterButton
+        slotProps={{ button: { 'aria-label': filters.length + ' Filters' } }}
+      />
       <GridToolbarExport
         printOptions={{ hideFooter: true, hideToolbar: true }}
       />

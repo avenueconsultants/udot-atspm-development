@@ -59,7 +59,7 @@ export const HistoricOptionsComponent = ({ handler }: Props) => {
   }
 
   return (
-    <Box display="flex" gap={2}>
+    <Box display="flex" flexWrap="wrap" gap={2}>
       <TimeSpaceRouteSelect handler={handler} />
       <Paper sx={{ p: 3, maxWidth: '320px' }}>
         <SelectTimeSpan

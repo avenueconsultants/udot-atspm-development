@@ -83,7 +83,13 @@ const LocationsAdmin = () => {
         onClick={openNewLocationModal}
         sx={{ mb: 1, width: 200 }}
       />
-      <StyledPaper sx={{ width: '50%', minWidth: 400, p: 3 }}>
+      <StyledPaper
+        sx={{
+          width: { xs: '100%', sm: '50%' },
+          minWidth: { xs: 0, sm: 400 },
+          p: { xs: 1, sm: 3 },
+        }}
+      >
         <SelectLocation
           location={location}
           setLocation={onSelectLocation}

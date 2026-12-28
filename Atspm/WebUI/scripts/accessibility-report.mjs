@@ -63,7 +63,7 @@ function inventory(routes) {
     pending: 'Not run',
   }
   return `<h2>Route inventory</h2>
- <p>Scanned means the requested page rendered and was checked. Redirects verify navigation only. Blocked pages received no accessibility assessment at that width. Partial scans cover only the content that loaded.</p>
+ <p>Scanned means the requested page rendered and was checked. Redirects verify navigation only. Blocked pages could not be scanned with live data at that width. Partial scans cover only the content that loaded.</p>
  <table class="inventory">
  <thead><tr><th scope="col">Path</th><th scope="col">1440 px</th><th scope="col">320 px</th><th scope="col">Notes</th></tr></thead>
  <tbody>${routes
@@ -79,6 +79,7 @@ function inventory(routes) {
 
 function renderHtml(r, css) {
   const totals = routeCoverage(r.routes)
+  const sampleCount = r.scans.filter((scan) => scan.sample).length
   const gaps = totals.partial + totals.blocked + totals.error
   const failed = hasFailures(r)
   const scans = r.scans,
@@ -100,7 +101,7 @@ function renderHtml(r, css) {
     'aria-hidden-focus':
       'Tab and Shift+Tab through the open drawer. Check that focus stays inside and returns to the trigger when closed.',
     'aria-valid-attr-value':
-      'Open the measure selector with a location selected. Verify that aria-controls points to the visible listbox.',
+      'Open the flagged control and verify that aria-controls references its visible listbox or menu.',
     'label-content-name-mismatch':
       'Compare the map zoom controls with their spoken names and test voice activation.',
   }
@@ -149,6 +150,7 @@ function renderHtml(r, css) {
     .map(([n, t]) => '<div><b>' + n + '</b>' + t + '</div>')
     .join('')}</section>
 <p><strong>${r.routes.length} route targets</strong> · ${totals.scanned} scanned at both widths · ${totals.redirect} redirects · ${totals.blocked} blocked · ${totals.partial} partial · ${totals.error} errors</p>
+${sampleCount ? '<p>Of these scans, ' + (scans.length - sampleCount) + ' used the local application and ' + sampleCount + ' used sample speed records. Sample checks cover interface behavior only and leave live coverage gaps open.</p>' : ''}
 <aside><strong>${failed ? 'Automated checks failed.' : gaps ? 'Route coverage is incomplete.' : 'Automated checks passed.'} Manual review remains open.</strong> Session mode — ${esc(r.session)}. Only the listed states were tested. They cannot establish full conformance or replace an independent assessment. Review occurrences may repeat across widths and states.</aside>
 <p>${esc(r.channel)} ${esc(r.browser)} · axe-core ${esc(r.axe)} · ${esc(r.origin)}</p>
 ${r.errors.length ? '<h2>Test errors</h2>' : ''}

@@ -210,16 +210,18 @@ export const DataTypeSelector = ({
     const isDetailsOpen = !!detailsOpen[key]
 
     return (
-      <Box key={key}>
-        <ListItemButton
-          onClick={() => handleSelect(opt)}
-          selected={
-            selectedDataType?.type === opt.type &&
-            selectedDataType?.name === opt.name
-          }
-          sx={{ pl: 3 }}
-        >
-          <ListItemText primary={opt.displayName} />
+      <Box component="li" key={key}>
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          <ListItemButton
+            onClick={() => handleSelect(opt)}
+            selected={
+              selectedDataType?.type === opt.type &&
+              selectedDataType?.name === opt.name
+            }
+            sx={{ pl: 3 }}
+          >
+            <ListItemText primary={opt.displayName} />
+          </ListItemButton>
 
           {hasAnyDetails && (
             <Tooltip
@@ -227,6 +229,12 @@ export const DataTypeSelector = ({
               arrow
             >
               <IconButton
+                aria-expanded={isDetailsOpen}
+                aria-label={
+                  (isDetailsOpen ? 'Hide' : 'Show') +
+                  ' details for ' +
+                  opt.displayName
+                }
                 size="small"
                 onClick={(e) => {
                   e.stopPropagation()
@@ -238,7 +246,7 @@ export const DataTypeSelector = ({
               </IconButton>
             </Tooltip>
           )}
-        </ListItemButton>
+        </Box>
 
         {hasAnyDetails && renderDetails(opt, key)}
       </Box>
@@ -246,10 +254,10 @@ export const DataTypeSelector = ({
   }
 
   return (
-    <Box display="flex" flexDirection="column" width={'450px'}>
+    <Box display="flex" flexDirection="column" width="450px" maxWidth="100%">
       <OptionsWrapper header="Data Types" noPadding>
         <Box sx={{ height: '350px', overflow: 'auto' }}>
-          <List disablePadding>
+          <List component="div" disablePadding>
             {/* RAW */}
             <Box sx={{ px: 2, pt: 1.25, pb: 0.75 }}>
               <Typography sx={{ fontSize: '.9rem', fontWeight: 'bold' }}>

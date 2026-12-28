@@ -64,7 +64,8 @@ export const LinkPivotOptionsComponent = (props: Props) => {
       <StyledPaper
         sx={{
           padding: 3,
-          minWidth: '450.85px',
+          minWidth: { xs: 0, sm: '450.85px' },
+          maxWidth: '100%',
         }}
       >
         <RouteSelect
@@ -136,10 +137,11 @@ export const LinkPivotOptionsComponent = (props: Props) => {
             }
           />
           <FormControl fullWidth>
-            <InputLabel htmlFor="starting-point-input">
+            <InputLabel id="starting-point-input-label">
               Starting Point
             </InputLabel>
             <Select
+              labelId="starting-point-input-label"
               value={handler.startingPoint}
               label="Starting Point"
               onChange={(e) =>
@@ -160,10 +162,11 @@ export const LinkPivotOptionsComponent = (props: Props) => {
             onChange={(e) => handler.changeBias(parseInt(e.target.value))}
           />
           <FormControl fullWidth>
-            <InputLabel htmlFor="bias-direction-input">
+            <InputLabel id="bias-direction-input-label">
               Bias Direction
             </InputLabel>
             <Select
+              labelId="bias-direction-input-label"
               value={handler.biasDirection}
               label="Bias Direction"
               onChange={(e) =>

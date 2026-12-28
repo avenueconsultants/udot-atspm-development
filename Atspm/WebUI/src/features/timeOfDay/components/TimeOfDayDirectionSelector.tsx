@@ -223,7 +223,7 @@ export default function TimeOfDayDirectionSelector({
               onChange={() =>
                 handleDirectionToggle(field, definition.direction)
               }
-              aria-label={definition.direction}
+              aria-label={definition.abbreviation + ' ' + definition.direction}
               sx={{
                 gridColumn: definition.column,
                 gridRow: definition.row,

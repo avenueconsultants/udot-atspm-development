@@ -62,6 +62,7 @@ const DraftSegment = ({
       <Pane name="draft-marker" style={{ zIndex: 6500 }}>
         {positions.map((position, index) => (
           <Marker
+            title={'Segment point ' + (index + 1)}
             key={`marker-${index}-${activeTab}`}
             position={position}
             icon={markerIcon}

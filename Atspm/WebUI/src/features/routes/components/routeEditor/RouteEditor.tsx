@@ -52,7 +52,13 @@ const RouteEditor = ({
   }
 
   return (
-    <Box sx={{ minWidth: '800px', width: '1000px', marginX: 2 }}>
+    <Box
+      sx={{
+        minWidth: 0,
+        width: { xs: '100%', lg: 1000 },
+        marginX: { xs: 0, lg: 2 },
+      }}
+    >
       <Box display={'flex'} justifyContent={'space-between'} marginBottom={2}>
         <Button
           variant="contained"

@@ -186,9 +186,12 @@ const MultipleLocationsSelect = ({
             >
               <FormControl fullWidth size={size}>
                 {!showSelectionModeToggle && (
-                  <InputLabel htmlFor="route-select">Route</InputLabel>
+                  <InputLabel id="route-select-label">Route</InputLabel>
                 )}
                 <Select
+                  labelId={
+                    showSelectionModeToggle ? undefined : 'route-select-label'
+                  }
                   label={showSelectionModeToggle ? undefined : 'Route'}
                   variant="outlined"
                   fullWidth

@@ -41,7 +41,6 @@ const RouteRow = ({
         <TableRow
           ref={provided.innerRef}
           {...provided.draggableProps}
-          {...provided.dragHandleProps}
           style={{
             ...provided.draggableProps.style,
             backgroundColor: snapshot.isDragging
@@ -51,7 +50,18 @@ const RouteRow = ({
         >
           <TableCell sx={{ pl: 0.5 }}>
             <Box display="flex" alignItems="center">
-              <DragIndicatorIcon />
+              <Box
+                component="span"
+                {...provided.dragHandleProps}
+                aria-label={'Move location ' + link.locationIdentifier}
+                sx={{
+                  display: 'inline-flex',
+                  cursor: 'grab',
+                  '&:focus-visible': { outline: '2px solid currentColor' },
+                }}
+              >
+                <DragIndicatorIcon />
+              </Box>
               <Divider orientation="vertical" variant="fullWidth" flexItem />
               <Box ml={1}>
                 #{link.locationIdentifier} - {link.primaryName} &{' '}

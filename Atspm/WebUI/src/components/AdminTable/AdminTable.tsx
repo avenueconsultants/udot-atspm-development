@@ -95,6 +95,7 @@ const AdminTable = <T extends BaseObj>({
 }: AdminChartProps<T>) => {
   const theme = useTheme()
   const { isSidebarOpen } = useSidebarStore()
+  const menuId = React.useId()
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
   const [selectedRow, setSelectedRow] = useState<T | null>(null)
   const [order, setOrder] = useState<Order>('asc')
@@ -223,7 +224,7 @@ const AdminTable = <T extends BaseObj>({
       sx={{
         display: 'flex',
         flexDirection: 'column',
-        minWidth: '375px',
+        minWidth: 0,
         marginTop: resolvedMarginTop,
         [theme.breakpoints.up('md')]: {
           maxWidth: isSidebarOpen ? 'calc(100vw - 340px)' : '100%',
@@ -343,7 +344,7 @@ const AdminTable = <T extends BaseObj>({
                     >
                       <IconButton
                         aria-label="more"
-                        aria-controls="actions-menu"
+                        aria-controls={anchorEl ? menuId : undefined}
                         aria-haspopup="true"
                         onClick={(event) => handleMenuClick(event, row)}
                       >
@@ -359,7 +360,7 @@ const AdminTable = <T extends BaseObj>({
       </Box>
 
       <Menu
-        id="actions-menu"
+        id={menuId}
         anchorEl={anchorEl}
         keepMounted
         open={Boolean(anchorEl)}

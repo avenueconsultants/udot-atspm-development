@@ -105,13 +105,20 @@ export default function UserMenu() {
     setIsLoggedIn(!!Cookies.get('loggedIn'))
   }, [])
 
+  const initials =
+    isLoggedIn && userData
+      ? (
+          userData.firstName.charAt(0) + userData.lastName.charAt(0)
+        ).toUpperCase()
+      : ''
   return (
     <>
       <IconButton
         id="userMenu"
-        aria-controls="userMenu"
+        aria-controls={anchorElement ? 'user-menu-popup' : undefined}
+        aria-expanded={Boolean(anchorElement)}
         aria-haspopup="true"
-        aria-label="User Menu"
+        aria-label={initials ? initials + ' User Menu' : 'User Menu'}
         onClick={handleClick}
       >
         <Avatar
@@ -123,19 +130,12 @@ export default function UserMenu() {
                 : '',
           }}
         >
-          {isLoggedIn ? (
-            <>
-              {userData?.firstName.charAt(0).toUpperCase()}
-              {userData?.lastName.charAt(0).toUpperCase()}
-            </>
-          ) : (
-            <PersonOutlineOutlinedIcon />
-          )}
+          {initials || <PersonOutlineOutlinedIcon />}
         </Avatar>
       </IconButton>
       {anchorElement && (
         <Menu
-          id="userMenu"
+          id="user-menu-popup"
           anchorEl={anchorElement}
           open={Boolean(anchorElement)}
           onClose={handleClose}

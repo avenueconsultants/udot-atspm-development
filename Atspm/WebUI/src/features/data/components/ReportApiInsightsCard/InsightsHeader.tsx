@@ -99,7 +99,7 @@ export default function InsightsHeader({
               Metric
             </Typography>
             <Select
-              aria-labelledby="metric-label"
+              labelId="metric-label"
               value={metric}
               onChange={(e) => onMetricChange(e.target.value as Metric)}
             >
@@ -129,7 +129,7 @@ export default function InsightsHeader({
                 Group by
               </Typography>
               <Select
-                aria-labelledby="group-label"
+                labelId="group-label"
                 value={groupBy}
                 onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
               >
@@ -147,7 +147,7 @@ export default function InsightsHeader({
                 Sort
               </Typography>
               <Select
-                aria-labelledby="sort-label"
+                labelId="sort-label"
                 value={sortBy}
                 onChange={(e) => onSortByChange(e.target.value as SortBy)}
               >

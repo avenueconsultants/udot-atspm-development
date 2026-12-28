@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { routeCoverage } from './accessibility-report.mjs'
+import nodeTest from 'node:test'
+import { hasFailures, routeCoverage } from './accessibility-report.mjs'
 import { pagePaths, routePlan, usesSession } from './accessibility-routes.mjs'
+
+// Run under Jest as well as the standalone Node test runner.
+const test = globalThis.test ?? nodeTest
 
 test('all static pages are inventoried and aliases are explicit', async () => {
   const plan = await routePlan({})
@@ -61,4 +64,24 @@ test('only two successful page scans count as covered', () => {
     ]),
     { scanned: 1, blocked: 1, redirect: 1, partial: 2, error: 2 }
   )
+})
+
+test('sample findings fail the run without changing live route coverage', () => {
+  const report = {
+    routes: [
+      {
+        path: '/admin/impacts',
+        checks: [320, 1440].map((width) => ({ width, status: 'blocked' })),
+      },
+    ],
+    errors: [],
+    scans: [{ sample: true, violations: [], overflowPixels: 0 }],
+  }
+  assert.equal(hasFailures(report), false)
+  assert.equal(routeCoverage(report.routes).blocked, 1)
+  report.scans[0].violations.push({ id: 'button-name' })
+  assert.equal(hasFailures(report), true)
+  report.scans[0].violations = []
+  report.scans[0].overflowPixels = 1
+  assert.equal(hasFailures(report), true)
 })

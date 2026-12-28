@@ -7,7 +7,6 @@ import {
   Button,
   Divider,
   Grid,
-  Link,
   Paper,
   TextField,
   Typography,
@@ -72,18 +71,26 @@ const ProfilePage = () => {
     setIsEditing(false)
   }
   return (
-    <ResponsivePageLayout title="Profile" width={800} noBottomMargin>
+    <ResponsivePageLayout
+      title="Profile"
+      width="min(100%, 800px)"
+      noBottomMargin
+    >
       <Paper
         sx={{
           p: 2,
-          px: 4,
+          px: { xs: 2, sm: 4 },
+          '& .MuiInputLabel-root, & .MuiInputLabel-root.Mui-disabled': {
+            color: 'text.primary',
+          },
           pb: 4,
           mt: 2,
           mx: 'auto',
         }}
       >
         <Box
-          display={'flex'}
+          display="flex"
+          flexWrap="wrap"
           justifyContent="space-between"
           mb={3}
           sx={{ alignItems: 'center' }}
@@ -92,7 +99,14 @@ const ProfilePage = () => {
             Your Information
           </Typography>
 
-          <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 2,
+              justifyContent: 'flex-end',
+            }}
+          >
             <Button
               variant="contained"
               onClick={
@@ -170,9 +184,9 @@ const ProfilePage = () => {
         <Typography variant="h4" sx={{ mb: 2 }}>
           Security
         </Typography>
-        <Link href="/password-reset" underline="none">
-          <Button variant="outlined">Update Password</Button>
-        </Link>
+        <Button href="/password-reset" variant="outlined">
+          Update Password
+        </Button>
       </Paper>
     </ResponsivePageLayout>
   )

@@ -239,10 +239,11 @@ export default function TspReportPage() {
         size="small"
         sx={{ width: 200, marginBottom: 2, bgcolor: 'paper.default' }}
       >
-        <InputLabel htmlFor="route-parameters-select">
+        <InputLabel id="route-parameters-select-label">
           Saved Report Parameters
         </InputLabel>
         <Select
+          labelId="route-parameters-select-label"
           label="Saved Report Parameters"
           variant="outlined"
           value={selectedReport}
@@ -259,9 +260,21 @@ export default function TspReportPage() {
           ))}
         </Select>
       </FormControl>
-      <Box sx={{ display: 'flex', flexDirection: 'row', gap: 2 }}>
-        <Paper sx={{ p: 3, display: 'flex', flexDirection: 'row' }}>
-          <Box sx={{ width: '400px' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', lg: 'row' },
+          gap: 2,
+        }}
+      >
+        <Paper
+          sx={{
+            p: { xs: 1, sm: 3 },
+            display: 'flex',
+            flexDirection: { xs: 'column', lg: 'row' },
+          }}
+        >
+          <Box sx={{ width: '400px', maxWidth: '100%' }}>
             <MultipleLocationsSelect
               selectedLocations={reportOptions.locations}
               setLocations={setLocations}

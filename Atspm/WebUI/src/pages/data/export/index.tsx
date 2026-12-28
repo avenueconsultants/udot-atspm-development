@@ -160,17 +160,22 @@ const ExportData = () => {
           <Paper
             sx={{
               flexGrow: 1,
-              minWidth: '350px',
-              p: 3,
+              minWidth: { xs: 0, sm: '350px' },
+              maxWidth: '100%',
+              p: { xs: 1, sm: 3 },
             }}
           >
             <SelectLocation location={location} setLocation={setLocation} />
           </Paper>
 
-          <Box display="flex" sx={{ gap: '15px', flexWrap: 'wrap' }}>
+          <Box
+            display="flex"
+            maxWidth="100%"
+            sx={{ gap: '15px', flexWrap: 'wrap' }}
+          >
             <Paper
               sx={{
-                p: 3,
+                p: { xs: 1, sm: 3 },
                 width: '336px',
                 [theme.breakpoints.down('sm')]: {
                   width: '100%',
@@ -192,7 +197,8 @@ const ExportData = () => {
 
             <Box
               sx={{
-                minWidth: '23.188rem',
+                minWidth: { xs: 0, sm: '23.188rem' },
+                maxWidth: '100%',
                 [theme.breakpoints.down('sm')]: { width: '100%' },
                 display: 'flex',
                 flexDirection: 'column',
@@ -206,7 +212,7 @@ const ExportData = () => {
 
               <OptionsWrapper header="Export Options" noPadding>
                 <Box sx={{ overflow: 'auto' }}>
-                  <List sx={{ mt: '-8px' }}>
+                  <List component="div" sx={{ mt: '-8px' }}>
                     {EXPORT_FORMATS.map((opt) => (
                       <ListItemButton
                         key={opt}
@@ -223,7 +229,15 @@ const ExportData = () => {
           </Box>
         </Box>
 
-        <Box sx={{ display: 'flex', gap: '10px', mt: '10px', mb: '120px' }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '10px',
+            mt: '10px',
+            mb: '120px',
+          }}
+        >
           <LoadingButton
             loadingPosition="start"
             startIcon={<DownloadIcon />}

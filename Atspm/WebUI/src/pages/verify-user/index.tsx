@@ -2,6 +2,7 @@ import { useVerifyUserHandler } from '@/features/identity/components/handlers/ve
 import { VerifyUserOptionsComponent } from '@/features/identity/components/verifyUser/verifyUserOptionsComponent'
 import { isUserLoggedIn } from '@/utils/user'
 import { Alert, Box, Container, Snackbar, Typography } from '@mui/material'
+import Head from 'next/head'
 import { useEffect, useState } from 'react'
 
 const VerifyUser = () => {
@@ -22,8 +23,16 @@ const VerifyUser = () => {
 
   return (
     <Box>
-      <Container component="main" maxWidth="xs">
-        <Typography variant="h5" fontWeight="bold" sx={{ textAlign: 'center' }}>
+      <Head>
+        <title>Verify user | ATSPM</title>
+      </Head>
+      <Container maxWidth="xs">
+        <Typography
+          variant="h5"
+          component="h1"
+          fontWeight="bold"
+          sx={{ textAlign: 'center' }}
+        >
           Please verify by your password
         </Typography>
         <VerifyUserOptionsComponent handler={handler} />

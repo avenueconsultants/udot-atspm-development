@@ -38,6 +38,9 @@ export const ChangePasswordOptionsComponent = ({ handler }: props) => {
                 <InputAdornment position="end">
                   <IconButton
                     edge="end"
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? <VisibilityOff /> : <Visibility />}
@@ -63,6 +66,11 @@ export const ChangePasswordOptionsComponent = ({ handler }: props) => {
                 <InputAdornment position="end">
                   <IconButton
                     edge="end"
+                    aria-label={
+                      showConfirmPassword
+                        ? 'Hide password confirmation'
+                        : 'Show password confirmation'
+                    }
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   >
                     {showConfirmPassword ? <VisibilityOff /> : <Visibility />}

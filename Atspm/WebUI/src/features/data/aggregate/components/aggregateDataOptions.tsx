@@ -268,8 +268,9 @@ export const AggregateDataOptions = ({ handler }: props) => {
 
         <Box
           sx={{
-            flex: 1,
+            flex: '1 1 auto',
             display: 'flex',
+            flexWrap: 'wrap',
             gap: 2,
           }}
         >

@@ -39,9 +39,10 @@ export const RouteSelect = ({
   return (
     <Box>
       <FormControl fullWidth sx={{ mb: 2 }}>
-        <InputLabel htmlFor="route-select">Route</InputLabel>
+        <InputLabel id="route-select-label">Route</InputLabel>
 
         <Select
+          labelId="route-select-label"
           label="Route"
           variant="outlined"
           fullWidth

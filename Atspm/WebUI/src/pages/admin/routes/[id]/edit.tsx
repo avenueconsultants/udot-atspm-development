@@ -21,6 +21,7 @@ import { navigateToPage } from '@/utils/routes'
 import { DropResult } from '@hello-pangea/dnd'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import { Box, Button, Paper, TextField } from '@mui/material'
+import Head from 'next/head'
 import { useRouter } from 'next/router'
 import React, { memo, useCallback, useEffect, useState } from 'react'
 
@@ -104,7 +105,11 @@ const RouteAdmin = () => {
   ])
 
   if (!updatedRoute || !locations || !routeDistances) {
-    return null
+    return (
+      <Head>
+        <title>Edit route | ATSPM</title>
+      </Head>
+    )
   }
 
   const onDragEnd = (result: DropResult) => {
@@ -381,11 +386,14 @@ const RouteAdmin = () => {
 
   return (
     <Box>
+      <Head>
+        <title>Edit route | ATSPM</title>
+      </Head>
       <Box
         display="flex"
         flexDirection="column"
-        width="200px"
-        alignItems="start"
+        maxWidth="100%"
+        alignItems="flex-start"
       >
         <Button
           onClick={() => navigateToPage('/admin/routes')}
@@ -396,7 +404,8 @@ const RouteAdmin = () => {
         <Box
           display="flex"
           flexDirection="row"
-          minWidth={800}
+          minWidth={0}
+          flexWrap="wrap"
           gap={2}
           alignContent={'center'}
           alignItems={'center'}
@@ -411,8 +420,20 @@ const RouteAdmin = () => {
           <AuditInfo obj={routeInfo} />
         </Box>
       </Box>
-      <Box sx={{ display: 'flex' }}>
-        <Paper sx={{ flexGrow: 1, minWidth: '400px', p: 3 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', lg: 'row' },
+          gap: { xs: 2, lg: 0 },
+        }}
+      >
+        <Paper
+          sx={{
+            flexGrow: 1,
+            minWidth: { xs: 0, lg: 400 },
+            p: { xs: 1, sm: 3 },
+          }}
+        >
           <SelectLocation
             location={location}
             setLocation={setLocation}

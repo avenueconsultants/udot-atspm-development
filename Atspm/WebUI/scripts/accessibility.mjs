@@ -7,10 +7,14 @@ import {
   writeReports,
 } from './accessibility-report.mjs'
 import { routePlan, usesSession } from './accessibility-routes.mjs'
+import { addSpeedFixtures } from './accessibility-speed-fixtures.mjs'
 
 const base = new URL(process.env.A11Y_URL || 'http://localhost:3000')
 const channel = process.env.A11Y_BROWSER || 'chrome'
 const routes = await routePlan()
+const sampleSpeed = process.env.A11Y_SPEED_FIXTURES === '1'
+if (sampleSpeed && !['localhost', '127.0.0.1'].includes(base.hostname))
+  throw Error('Sample data requires a local test server')
 const browser = await chromium.launch({ channel })
 const report = {
   revision: checkoutRevision(),
@@ -68,7 +72,7 @@ async function checkReports(page) {
   await trigger.and(page.locator(':focus')).waitFor({ timeout: 3000 })
 }
 
-async function scan(page, state) {
+async function scan(page, state, sample = false) {
   await page.evaluate(() => document.fonts.ready.then(() => true))
   const result = await page.evaluate(async () => {
     const { violations, incomplete, passes } = await window.axe.run(
@@ -100,7 +104,7 @@ async function scan(page, state) {
       passedRules: passes.map(({ id }) => id),
     }
   })
-  report.scans.push({ state, viewport: page.viewportSize(), ...result })
+  report.scans.push({ state, sample, viewport: page.viewportSize(), ...result })
   console.log(
     state,
     page.viewportSize().width,
@@ -170,8 +174,25 @@ async function visit(page, route, entry) {
     entry.reason = 'Profile form without loaded account details'
   }
   await page.addScriptTag({ content: axe.source })
-  await scan(page, path)
+  await scan(page, path + (route.sample ? ' (sample data)' : ''), route.sample)
   if (entry.status !== 'partial') entry.status = 'scanned'
+  if (path === '/user/profile' && entry.status === 'scanned') {
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).waitFor()
+    await scan(page, path + ' edit')
+  }
+  const tabs = path.startsWith('/admin/locations/')
+    ? ['Devices', 'Approaches', 'Watchdog']
+    : path === '/watchdog'
+      ? ['Summary Report', 'Ignored Events']
+      : []
+  for (const name of tabs) {
+    const tab = page.getByRole('tab', { name, exact: true })
+    await tab.click()
+    await page.getByRole('tab', { name, exact: true, selected: true }).waitFor()
+    await page.waitForTimeout(600)
+    await scan(page, path + ' ' + name)
+  }
   if (path === '/time-space-diagrams') {
     await page.getByRole('tab', { name: '50th Percentile' }).click()
     await page
@@ -244,7 +265,9 @@ try {
       row.checks.push(entry)
       const authenticated = storageState && usesSession(path)
       const skip =
-        route.skip ||
+        (sampleSpeed && path === '/admin/segments/[id]'
+          ? undefined
+          : route.skip) ||
         (path === '/change-password' &&
           !authenticated &&
           'Requires a valid password reset session')
@@ -271,7 +294,56 @@ try {
             continue
           }
         }
-        await visit(page, route, entry)
+        const speedPage =
+          /^\/(admin\/(impact-types|impacts|segments(\/.*)?)|speed-management-tool)$/.test(
+            path
+          )
+        if (
+          speedPage &&
+          !(
+            await (
+              await page.request.get(new URL('/api/get-env', base).href)
+            ).json()
+          ).SPEED_URL
+        ) {
+          const existingSegment =
+            path.startsWith('/admin/segments/') &&
+            path !== '/admin/segments/new'
+          const samplePath = existingSegment ? '/admin/segments/101' : path
+          const requiresData =
+            existingSegment ||
+            ['/admin/impacts', '/admin/impact-types'].includes(path)
+          if (!requiresData) {
+            await visit(page, route, entry)
+            if (entry.status === 'blocked') continue
+          }
+          entry.status = requiresData ? 'blocked' : 'partial'
+          entry.reason = 'Speed service unavailable'
+          if (sampleSpeed && path.startsWith('/admin/')) {
+            await addSpeedFixtures(page, base.origin)
+            const sampleEntry = {}
+            await visit(
+              page,
+              {
+                ...route,
+                path: samplePath,
+                ready: path.includes('impact')
+                  ? 'tbody tr'
+                  : route.ready || '#general-tab',
+                sample: true,
+              },
+              sampleEntry
+            )
+            if (sampleEntry.status !== 'scanned') {
+              entry.reason += ' and sample screen inaccessible'
+              continue
+            }
+            entry.reason += '. Sample data checked separately'
+          }
+        } else if (route.skip) {
+          entry.status = 'blocked'
+          entry.reason = route.skip
+        } else await visit(page, route, entry)
       } catch (error) {
         entry.status = 'error'
         const message = authenticated

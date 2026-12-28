@@ -73,11 +73,7 @@ export const SplitMonitorChartOptions = ({
       }}
     >
       <Box display="flex" justifyContent={'space-between'}>
-        <InputLabel
-          sx={{ color: 'black' }}
-          htmlFor="percentile-split-input"
-          id="percentile-split-input-label"
-        >
+        <InputLabel sx={{ color: 'black' }} id="percentile-split-input-label">
           Percentile Split
         </InputLabel>
         <Box
@@ -92,7 +88,6 @@ export const SplitMonitorChartOptions = ({
               variant="standard"
               size="small"
               sx={{ width: '60px' }}
-              inputProps={{ id: 'percentile-split-input' }}
             >
               {['None', '50', '75', '85', '90', '95'].map((option) => (
                 <MenuItem key={option} value={option}>

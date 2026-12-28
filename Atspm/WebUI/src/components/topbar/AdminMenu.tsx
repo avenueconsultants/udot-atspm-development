@@ -53,9 +53,10 @@ const AdminMenu = () => {
       <Button
         color={'error'}
         variant={'outlined'}
-        aria-controls={'menu-list-grow'}
+        id="adminMenuButton"
+        aria-controls={anchorEl ? 'adminMenu' : undefined}
         aria-haspopup="true"
-        aria-expanded={true}
+        aria-expanded={Boolean(anchorEl)}
         onClick={handleClick}
         endIcon={<ArrowDropDownIcon />}
         sx={{
@@ -75,7 +76,7 @@ const AdminMenu = () => {
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
         onClose={handleClose}
-        MenuListProps={{ 'aria-labelledby': 'adminMenu' }}
+        MenuListProps={{ 'aria-labelledby': 'adminMenuButton' }}
         slotProps={{ paper: { sx: { py: 1, minWidth: 220 } } }}
       >
         {visibleSections.map(({ label, items }, idx) => {
