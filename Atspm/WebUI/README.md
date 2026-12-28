@@ -34,7 +34,7 @@ npm run test:a11y
 
 Set A11Y_BROWSER to msedge to use installed Edge. The runner starts fresh signed-out browser contexts at 1440 and 320 CSS pixels wide. It checks login, registration, password reset, FAQ, About, unauthorized access and Performance Measures. It also checks empty login validation, password visibility, the first FAQ disclosure, and focus movement in and out of the Reports menu. It uses an empty login form and creates no account.
 
-The runner overwrites `coverage/accessibility.json`. It exits unsuccessfully for axe violations, horizontal page overflow, failed interactions or pages that fail to load. Check `errors` for coverage gaps and review `incomplete` findings manually. Save a copy with the tested commit ID and environment for each release.
+Each run replaces three files in `coverage/`, including when a check fails. Open `accessibility.html` for expandable findings and selectors, share `accessibility.pdf` for a printable summary, and use `accessibility.json` for automation. PDF output uses the same headless browser as the tests. The checkout revision identifies the test code. Record the deployed build separately if the target differs. It exits unsuccessfully for axe violations, horizontal page overflow, failed interactions or pages that fail to load. Check `errors` for coverage gaps and review `incomplete` findings manually. Save a copy with the tested commit ID and environment for each release.
 
 Before claiming conformance, verify full workflows with representative data, authenticated roles, assistive technology, zoom, text spacing and supported languages and devices. Include maps, charts, downloaded content and any separately delivered mobile applications. Browser checks cover only the states exercised above.
 

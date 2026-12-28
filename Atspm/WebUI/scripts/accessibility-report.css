@@ -1,0 +1,148 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  font: 16px/1.5 system-ui;
+  color: #132d42;
+  margin: auto;
+  max-width: 960px;
+  padding: 4%;
+  overflow-wrap: anywhere;
+}
+header {
+  border-top: 6px solid #086761;
+  padding-top: 12px;
+}
+h1 {
+  font-size: clamp(26px, 5vw, 40px);
+  line-height: 1.15;
+  margin: 14px 0;
+}
+h2 {
+  margin: 28px 0 8px;
+  font-size: 22px;
+}
+h3 {
+  font-size: 17px;
+  margin: 0;
+}
+p {
+  margin: 6px 0 12px;
+}
+small,
+summary {
+  color: #065c58;
+  font-weight: 700;
+}
+summary {
+  cursor: pointer;
+}
+section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 20px 0;
+}
+section div {
+  background: #e5f3ef;
+  padding: 14px;
+}
+b {
+  display: block;
+  font-size: 28px;
+}
+aside {
+  background: #fff4d6;
+  border-left: 4px solid #926000;
+  padding: 14px;
+}
+article {
+  border-top: 1px solid #bacbd3;
+  padding: 12px 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+td,
+th {
+  text-align: right;
+  border-bottom: 1px solid #bacbd3;
+  padding: 6px;
+}
+th:first-child {
+  text-align: left;
+}
+thead {
+  background: #16374a;
+  color: white;
+}
+code {
+  font-size: 13px;
+}
+li {
+  margin-bottom: 5px;
+}
+summary:focus-visible {
+  outline: 3px solid #075ab0;
+}
+@media (max-width: 520px) {
+  td,
+  th {
+    padding: 3px;
+    font-size: 12px;
+  }
+  section {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media print {
+  body {
+    font:
+      10pt/1.35 Arial,
+      sans-serif;
+    padding: 0;
+    print-color-adjust: exact;
+  }
+  h1 {
+    font-size: 24pt;
+  }
+  h2 {
+    font-size: 15pt;
+    margin: 16px 0 6px;
+    break-after: avoid;
+  }
+  h3 {
+    font-size: 12pt;
+  }
+  article,
+  tr,
+  aside {
+    break-inside: avoid;
+  }
+  section {
+    grid-template-columns: repeat(4, 1fr);
+    margin: 14px 0;
+  }
+  section div {
+    padding: 9px;
+  }
+  b {
+    font-size: 19pt;
+  }
+  table {
+    font-size: 9pt;
+  }
+  th,
+  td {
+    padding: 5px;
+  }
+  details,
+  .screen-only {
+    display: none;
+  }
+  .review {
+    break-before: page;
+  }
+}

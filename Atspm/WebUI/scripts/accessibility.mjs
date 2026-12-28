@@ -1,6 +1,10 @@
 import axe from 'axe-core'
-import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
+import {
+  checkoutRevision,
+  hasFailures,
+  writeReports,
+} from './accessibility-report.mjs'
 
 const base = new URL(process.env.A11Y_URL || 'http://localhost:3000')
 const pages = [
@@ -12,10 +16,11 @@ const pages = [
   ['/unauthorized', 'text=Unauthorized Access'],
   ['/performance-measures', '[role="tab"]'],
 ]
-const browser = await chromium.launch({
-  channel: process.env.A11Y_BROWSER || 'chrome',
-})
+const channel = process.env.A11Y_BROWSER || 'chrome'
+const browser = await chromium.launch({ channel })
 const report = {
+  revision: checkoutRevision(),
+  channel,
   started: new Date().toISOString(),
   origin: base.origin,
   browser: browser.version(),
@@ -157,16 +162,18 @@ try {
       }
     }
   }
+} catch (error) {
+  report.errors.push({
+    path: 'Browser run',
+    width: 'all',
+    message: error.message,
+  })
+  throw error
 } finally {
-  await browser.close()
-  await mkdir('coverage', { recursive: true })
-  await writeFile(
-    'coverage/accessibility.json',
-    JSON.stringify(report, null, 2)
-  )
+  try {
+    await writeReports(browser, report)
+  } finally {
+    await browser.close()
+  }
 }
-if (
-  report.errors.length ||
-  report.scans.some((s) => s.violations.length || s.overflowPixels > 0)
-)
-  process.exitCode = 1
+if (hasFailures(report)) process.exitCode = 1
