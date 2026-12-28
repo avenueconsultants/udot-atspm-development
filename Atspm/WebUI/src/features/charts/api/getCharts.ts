@@ -92,10 +92,6 @@ export const getCharts = async (
   return transformChartData({
     type,
     data: response,
-    ...(type === ChartType.YellowAndRedActuations &&
-    String(transformedOptions.severeLevelSeconds ?? '').trim() !== ''
-      ? { severeLevelSeconds: Number(transformedOptions.severeLevelSeconds) }
-      : {}),
   } as unknown as RawChartResponse)
 }
 

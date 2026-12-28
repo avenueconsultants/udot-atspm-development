@@ -40,14 +40,13 @@ export interface YellowAndRedActuationsPlan extends BasePlan {
 }
 
 export interface RawYellowAndRedActuationsData extends BaseChartData {
-  warnings?: string[]
   approachId: number
   approachDescription: string
   phaseNumber: number
-  totalViolations: number | null
-  severeViolations: number | null
+  totalViolations: number
+  severeViolations: number
   isPermissivePhase: boolean
-  yellowLightOccurences: number | null
+  yellowLightOccurences: number
   plans: YellowAndRedActuationsPlan[]
   redEvents: DataPoint[]
   yellowEvents: DataPoint[]
@@ -56,7 +55,6 @@ export interface RawYellowAndRedActuationsData extends BaseChartData {
 }
 
 export interface RawYellowAndRedActuationsResponse {
-  severeLevelSeconds?: number
   type: ChartType.YellowAndRedActuations
   data: RawYellowAndRedActuationsData[]
 }

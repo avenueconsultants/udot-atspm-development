@@ -1,6 +1,6 @@
 import ApacheEChart from '@/features/charts/components/apacheEChart'
 import { TransformedDefaultResponse } from '@/features/charts/types'
-import { Alert, Box, Paper, useTheme } from '@mui/material'
+import { Box, Paper, useTheme } from '@mui/material'
 
 export interface DefaultChartResultsProps {
   chartData: TransformedDefaultResponse
@@ -28,9 +28,6 @@ export default function DefaultChartResults({
             minWidth: '600px',
           }}
         >
-          {chartWrapper.notice && (
-            <Alert severity="warning">{chartWrapper.notice}</Alert>
-          )}
           <Paper
             sx={{
               p: 2,
