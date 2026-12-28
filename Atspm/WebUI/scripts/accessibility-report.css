@@ -88,6 +88,9 @@ summary:focus-visible {
   outline: 3px solid #075ab0;
 }
 @media (max-width: 520px) {
+  table {
+    table-layout: fixed;
+  }
   td,
   th {
     padding: 3px;
@@ -97,7 +100,29 @@ summary:focus-visible {
     grid-template-columns: 1fr 1fr;
   }
 }
+.inventory td {
+  text-align: left;
+}
+.inventory {
+  table-layout: fixed;
+}
+.inventory th:first-child {
+  width: 34%;
+}
+.inventory th:last-child {
+  width: 34%;
+  text-align: left;
+}
+.inventory th {
+  text-align: left;
+}
 @media print {
+  .inventory th,
+  .inventory td {
+    padding: 3px 4px;
+    font-size: 8.5pt;
+  }
+
   body {
     font:
       10pt/1.35 Arial,
@@ -136,13 +161,16 @@ summary:focus-visible {
   }
   th,
   td {
-    padding: 5px;
+    padding: 4px;
   }
   details,
   .screen-only {
     display: none;
   }
-  .review {
-    break-before: page;
+  article {
+    padding: 8px 0;
+  }
+  article p {
+    margin: 4px 0;
   }
 }

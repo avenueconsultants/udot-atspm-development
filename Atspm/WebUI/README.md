@@ -24,19 +24,41 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 
 ## WCAG 2.1 A and AA browser checks
 
-Use a configured English instance with the public Reports menu, a working configuration API and at least one FAQ. Run from this WebUI directory with Chrome installed. Set A11Y_URL to the local web gateway, including its port. The default is http://localhost:3000.
+Use a configured English WebUI with Chrome installed, working local APIs, the public Reports menu and at least one FAQ. Run from this directory. Set A11Y_BROWSER to msedge to use installed Edge. The default target is http://localhost:3000.
 
 ```powershell
 npm ci
-$env:A11Y_URL = 'http://127.0.0.1:3191'
+$env:A11Y_URL = 'http://localhost:3191'
 npm run test:a11y
 ```
 
-Set A11Y_BROWSER to msedge to use installed Edge. The runner starts fresh signed-out browser contexts at 1440 and 320 CSS pixels wide. It checks login, registration, password reset, FAQ, About, unauthorized access and Performance Measures. It also checks empty login validation, password visibility, the first FAQ disclosure, and focus movement in and out of the Reports menu. It uses an empty login form and creates no account.
+### Signed-in coverage
 
-Each run replaces three files in `coverage/`, including when a check fails. Open `accessibility.html` for expandable findings and selectors, share `accessibility.pdf` for a printable summary, and use `accessibility.json` for automation. PDF output uses the same headless browser as the tests. The checkout revision identifies the test code. Record the deployed build separately if the target differs. It exits unsuccessfully for axe violations, horizontal page overflow, failed interactions or pages that fail to load. Check `errors` for coverage gaps and review `incomplete` findings manually. Save a copy with the tested commit ID and environment for each release.
+Set the following options before the test command for a second run. Use valid existing records from the target instance. Omit any ID you do not have. The report marks the corresponding editor as blocked.
 
-Before claiming conformance, verify full workflows with representative data, authenticated roles, assistive technology, zoom, text spacing and supported languages and devices. Include maps, charts, downloaded content and any separately delivered mobile applications. Browser checks cover only the states exercised above.
+```powershell
+$env:A11Y_SIGN_IN = '1'
+$env:A11Y_LOCATION_ID = '<location database ID>'
+$env:A11Y_ROUTE_ID = '<route ID>'
+$env:A11Y_SEGMENT_ID = '<segment ID>'
+npm run test:a11y
+```
+
+In the separate test window, sign in with an authorized test account. The runner waits up to ten minutes for the app to return to Performance Measures. It copies the local session cookies into memory and closes the window. Alternatively, unset A11Y_SIGN_IN and point A11Y_STORAGE_STATE to an authorized Playwright storage state file kept outside the repository. Treat that file as a secret. Use a dedicated test instance and repeat for each relevant role. Only account, administration, data, watchdog and restricted report pages receive this session. A password change page requires a valid reset session with username and resetToken cookies. The test does not request a reset or submit a password change.
+
+### Interpreting results
+
+The runner discovers Next.js pages from `src/pages`, excluding API handlers and framework files beginning with an underscore. The inventory includes Next.js redirect aliases, location selection and detail, and new and existing segment views. Unmapped dynamic pages remain visible as coverage gaps. Add their examples and page readiness markers in `scripts/accessibility-routes.mjs`. New ordinary pages default to a visible h1. Check that your gateway serves /data/export and /data/usage from the frontend.
+
+Each target is checked at 1440 and 320 CSS pixels. A redirect to login or unauthorized access does not count as a completed scan. SSO checks the cancellation redirect only. Additional scans include the first FAQ disclosure, login validation, navigation, Reports and the 50th percentile view. Initial page scans do not cover every data state, modal, chart, role or complete workflow.
+
+Set A11Y_OUTPUT to a separate directory for each role if you want to keep reports side by side. By default, each run replaces `coverage/accessibility.html` (expandable details), `coverage/accessibility.pdf` (print summary) and `coverage/accessibility.json` (machine-readable results). The inventory shows both widths, reasons for blocked pages, and which routes were only partially checked. Review reports for sensitive content before sharing. The checkout revision identifies the test code. Record the deployed build separately if it differs.
+
+- Exit 0 means all planned scans and redirects completed without detected violations, errors or horizontal overflow.
+- Exit 1 indicates an automated violation, overflow, no scans or a test error.
+- Exit 2 indicates incomplete coverage when the completed checks otherwise passed.
+
+Review inconclusive axe results manually. Verify full workflows with representative data, assistive technology, zoom, text spacing and supported languages and devices. Include maps, charts, downloaded content and any separately delivered mobile apps before claiming conformance.
 
 ## Learn More
 

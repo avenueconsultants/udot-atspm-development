@@ -3,20 +3,14 @@ import { chromium } from 'playwright-core'
 import {
   checkoutRevision,
   hasFailures,
+  routeCoverage,
   writeReports,
 } from './accessibility-report.mjs'
+import { routePlan, usesSession } from './accessibility-routes.mjs'
 
 const base = new URL(process.env.A11Y_URL || 'http://localhost:3000')
-const pages = [
-  ['/login', '#password'],
-  ['/register', '#firstName'],
-  ['/password-reset', 'form #email'],
-  ['/faq', '.MuiAccordionSummary-root'],
-  ['/about', 'text=About ATSPM'],
-  ['/unauthorized', 'text=Unauthorized Access'],
-  ['/performance-measures', '[role="tab"]'],
-]
 const channel = process.env.A11Y_BROWSER || 'chrome'
+const routes = await routePlan()
 const browser = await chromium.launch({ channel })
 const report = {
   revision: checkoutRevision(),
@@ -118,45 +112,173 @@ async function scan(page, state) {
   )
 }
 
+async function visit(page, route, entry) {
+  const { path, ready, destination } = route
+  const target = new URL(route.url ?? path, base)
+  const response = await page.goto(target.href, {
+    waitUntil: 'domcontentloaded',
+    timeout: 120000,
+  })
+  if (!response?.ok() && !(path === '/404' && response?.status() === 404))
+    throw Error('HTTP ' + response?.status())
+  if (destination) {
+    await page.waitForURL(
+      (url) => url.origin === base.origin && url.pathname === destination,
+      { timeout: 12000 }
+    )
+    entry.status = 'redirect'
+    entry.reason =
+      'To ' + destination + (route.note ? ' (' + route.note + ')' : '')
+    return
+  }
+  const redirected = (url) =>
+    url.origin === base.origin &&
+    ['/login', '/unauthorized'].includes(url.pathname) &&
+    url.pathname !== path
+  const marker = page.locator(ready).first()
+  // Only count the requested page after hydration. A permission check can navigate
+  // away even when the server returned 200 for the original URL.
+  if (usesSession(path)) {
+    const outcome = await Promise.race([
+      page.waitForURL(redirected, { waitUntil: 'commit' }).then(() => 'denied'),
+      marker.waitFor({ state: 'visible' }).then(() => 'ready'),
+    ])
+    if (outcome === 'denied') {
+      entry.status = 'blocked'
+      entry.reason = 'Access redirected to ' + new URL(page.url()).pathname
+      return
+    }
+  } else await marker.waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: 'User Menu' }).waitFor()
+  const current = new URL(page.url())
+  if (current.origin !== base.origin || current.pathname !== path)
+    throw Error('Unexpected navigation')
+  if (path === '/user/profile' && storageState) {
+    // A profile can render before its account request finishes.
+    await page
+      .waitForFunction(
+        () => Boolean(document.querySelector('input[name=email]')?.value),
+        null,
+        { timeout: 5000 }
+      )
+      .catch((error) => {
+        if (error.name !== 'TimeoutError') throw error
+      })
+  }
+  if (path === '/user/profile' && !(await marker.inputValue())) {
+    entry.status = 'partial'
+    entry.reason = 'Profile form without loaded account details'
+  }
+  await page.addScriptTag({ content: axe.source })
+  await scan(page, path)
+  if (entry.status !== 'partial') entry.status = 'scanned'
+  if (path === '/time-space-diagrams') {
+    await page.getByRole('tab', { name: '50th Percentile' }).click()
+    await page
+      .getByRole('tab', { name: '50th Percentile', selected: true })
+      .waitFor()
+    await scan(page, path + ' 50th percentile')
+  }
+  if (path === '/faq') {
+    const question = page.locator('.MuiAccordionSummary-root').first()
+    await question.press('Enter')
+    await page.getByRole('region').first().waitFor()
+    await scan(page, path + ' expanded')
+  }
+  if (path === '/register') {
+    await page.getByRole('button', { name: 'Show password' }).click()
+    await page.getByRole('button', { name: 'Hide password' }).click()
+    await page.locator('#password[type=password]').waitFor()
+  }
+  if (path === '/login') {
+    await page.locator('form button[type=submit]').click()
+    await page.getByText('Email is required').waitFor()
+    await page.getByText('Password is required').waitFor()
+    await scan(page, path + ' empty submission')
+    await checkReports(page)
+  }
+}
+async function interactiveSession() {
+  const loginBrowser = await chromium.launch({ channel, headless: false })
+  try {
+    const page = await loginBrowser.newPage()
+    await page.goto(new URL('/login', base).href, {
+      waitUntil: 'domcontentloaded',
+    })
+    await page.locator('#password').waitFor()
+    console.log('Waiting for local sign-in in the separate test window...')
+    await page.waitForURL(
+      (url) =>
+        url.origin === base.origin && url.pathname === '/performance-measures',
+      { timeout: 600000, waitUntil: 'domcontentloaded' }
+    )
+    const cookies = await page.context().cookies(base.origin)
+    if (
+      !['loggedIn', 'token'].every((name) =>
+        cookies.some((c) => c.name === name && c.value)
+      )
+    )
+      throw Error('No signed-in test session detected')
+    console.log('Sign-in completed. Starting protected route checks.')
+    return { cookies, origins: [] }
+  } finally {
+    await loginBrowser.close()
+  }
+}
+
+let storageState = process.env.A11Y_STORAGE_STATE
+report.routes = routes.map(({ path }) => ({ path, checks: [] }))
+report.session = storageState
+  ? 'Session supplied for restricted pages'
+  : 'Signed out'
 try {
-  for (const [path, ready] of pages) {
+  if (process.env.A11Y_SIGN_IN === '1') {
+    storageState = await interactiveSession()
+    report.session = 'Interactive session for restricted pages'
+  }
+  for (const [index, route] of routes.entries()) {
+    const { path } = route
+    const row = report.routes[index]
     for (const width of [1440, 320]) {
-      const page = await browser.newPage({ viewport: { width, height: 900 } })
-      page.setDefaultTimeout(20000)
+      const entry = { width, status: 'pending' }
+      row.checks.push(entry)
+      const authenticated = storageState && usesSession(path)
+      const skip =
+        route.skip ||
+        (path === '/change-password' &&
+          !authenticated &&
+          'Requires a valid password reset session')
+      if (skip) {
+        entry.status = 'blocked'
+        entry.reason = skip
+        continue
+      }
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        storageState: authenticated ? storageState : undefined,
+      })
+      page.setDefaultTimeout(15000)
       try {
-        const response = await page.goto(new URL(path, base).href, {
-          waitUntil: 'domcontentloaded',
-          timeout: 120000,
-        })
-        if (!response?.ok() || new URL(page.url()).pathname !== path)
-          throw new Error(
-            'Unexpected response or redirect ' + response?.status()
-          )
-        await page.locator(ready).first().waitFor({ state: 'visible' })
-        await page.getByRole('button', { name: 'User Menu' }).waitFor()
-        await page.addScriptTag({ content: axe.source })
-        await scan(page, path)
-        if (path === '/faq') {
-          const question = page.locator('.MuiAccordionSummary-root').first()
-          await question.press('Enter')
-          await page.getByRole('region').first().waitFor()
-          await scan(page, path + ' expanded')
+        if (path === '/change-password') {
+          const cookies = await page.context().cookies(base.href)
+          if (
+            !['resetToken', 'username'].every((key) =>
+              cookies.some((c) => c.name === key && c.value)
+            )
+          ) {
+            entry.status = 'blocked'
+            entry.reason = 'Requires a valid password reset session'
+            continue
+          }
         }
-        if (path === '/register') {
-          await page.getByRole('button', { name: 'Show password' }).click()
-          await page.getByRole('button', { name: 'Hide password' }).click()
-          await page.locator('#password[type=password]').waitFor()
-        }
-        if (path === '/login') {
-          await page.locator('form button[type=submit]').click()
-          await page.getByText('Email is required').waitFor()
-          await page.getByText('Password is required').waitFor()
-          await scan(page, path + ' empty submission')
-          await checkReports(page)
-        }
+        await visit(page, route, entry)
       } catch (error) {
-        report.errors.push({ path, width, message: error.message })
-        console.error(path, width, error.message)
+        entry.status = 'error'
+        const message = authenticated
+          ? 'Session page failed to render or complete its checks'
+          : error.message.split('\n')[0]
+        report.errors.push({ path, width, message })
+        console.error(path, width, message)
       } finally {
         await page.close()
       }
@@ -166,14 +288,20 @@ try {
   report.errors.push({
     path: 'Browser run',
     width: 'all',
-    message: error.message,
+    message:
+      process.env.A11Y_SIGN_IN === '1' || storageState
+        ? 'Could not start or complete the session checks'
+        : error.message,
   })
   throw error
 } finally {
   try {
-    await writeReports(browser, report)
+    await writeReports(browser, report, process.env.A11Y_OUTPUT || 'coverage')
   } finally {
     await browser.close()
   }
 }
+const totals = routeCoverage(report.routes)
+console.log('Route coverage', totals)
 if (hasFailures(report)) process.exitCode = 1
+else if (totals.blocked || totals.partial || totals.error) process.exitCode = 2
