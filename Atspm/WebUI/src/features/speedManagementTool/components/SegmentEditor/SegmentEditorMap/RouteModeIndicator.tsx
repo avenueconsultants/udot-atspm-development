@@ -38,8 +38,8 @@ const RouteModeIndicator = ({
         {lockedRoute === null ? (
           <Box
             sx={{
-              bgcolor: 'info.main',
-              color: 'info.contrastText',
+              bgcolor: 'info.dark',
+              color: 'common.white',
               px: 2,
               py: 1,
               borderRadius: 1,
@@ -74,6 +74,7 @@ const RouteModeIndicator = ({
                   <KeyboardArrowDownIcon fontSize="small" />
                 )
               }
+              aria-expanded={showModeDetails}
               onClick={() => setShowModeDetails((prev) => !prev)}
               sx={{ justifyContent: 'space-between', width: '100%' }}
             >

@@ -279,6 +279,10 @@ async function visit(page, route, entry) {
     await scan(page, path + ' (error state)')
     return
   }
+  // The map is dynamically imported after the segment form renders.
+  if (path === '/admin/segments/new') {
+    await page.getByText('Freeform', { exact: true }).waitFor()
+  }
   if (path === '/user/profile' && storageState) {
     // A profile can render before its account request finishes.
     await page
