@@ -2,11 +2,15 @@ import { useRegistrationHandler } from '@/features/identity/components/handlers/
 import { RegistrationOptionsComponent } from '@/features/identity/components/register/registrationOptionsComponent'
 import MeetingRoomSharpIcon from '@mui/icons-material/MeetingRoomSharp'
 import { Alert, Box, Container, Snackbar, Typography } from '@mui/material'
+import Head from 'next/head'
 
 function Register() {
   const handler = useRegistrationHandler()
   return (
-    <Container component="main" maxWidth="xs">
+    <Container maxWidth="xs">
+      <Head>
+        <title>Registration - ATSPM</title>
+      </Head>
       <Typography variant="h1" fontWeight="bold" sx={{ textAlign: 'center' }}>
         Registration
       </Typography>

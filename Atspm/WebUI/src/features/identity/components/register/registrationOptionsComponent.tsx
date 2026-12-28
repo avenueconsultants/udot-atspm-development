@@ -5,9 +5,10 @@ import {
   Grid,
   IconButton,
   InputAdornment,
+  Link,
   TextField,
 } from '@mui/material'
-import Link from 'next/link'
+import NextLink from 'next/link'
 import { useState } from 'react'
 import { RegistrationHandler } from '../handlers/RegistrationHandler'
 
@@ -84,6 +85,9 @@ export const RegistrationOptionsComponent = ({ handler }: props) => {
                 <InputAdornment position="end">
                   <IconButton
                     edge="end"
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? <VisibilityOff /> : <Visibility />}
@@ -100,7 +104,7 @@ export const RegistrationOptionsComponent = ({ handler }: props) => {
             name="agency"
             label="agency"
             id="agency"
-            autoComplete="agency"
+            autoComplete="organization"
             onChange={(e) => handler.saveAgency(e.target.value)}
             error={handler.submitted && !!handler.validateAgency()}
             helperText={handler.submitted && handler.validateAgency()}
@@ -112,7 +116,12 @@ export const RegistrationOptionsComponent = ({ handler }: props) => {
       </Button>
       <Grid container justifyContent="flex-end">
         <Grid item>
-          <Link style={{ color: 'cornflowerblue' }} href="/login">
+          <Link
+            component={NextLink}
+            color="text.primary"
+            underline="always"
+            href="/login"
+          >
             Already have an account? Sign in
           </Link>
         </Grid>

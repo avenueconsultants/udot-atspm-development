@@ -36,7 +36,7 @@ export const ResponsivePageLayout = ({
         margin: 'auto',
         width,
         maxWidth: useFullWidth ? 'inherit' : '1550px',
-        minWidth: '375px',
+        minWidth: 0,
         [theme.breakpoints.down('md')]: {},
       }}
     >

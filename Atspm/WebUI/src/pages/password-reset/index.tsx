@@ -9,6 +9,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { useState } from 'react'
 
@@ -47,7 +48,10 @@ const ChangePassword = () => {
   }
 
   return (
-    <Container component="main" maxWidth="xs">
+    <Container maxWidth="xs">
+      <Head>
+        <title>Reset Password - ATSPM</title>
+      </Head>
       <Typography variant="h1" fontWeight="bold" sx={{ textAlign: 'center' }}>
         Change Password
       </Typography>
@@ -68,7 +72,6 @@ const ChangePassword = () => {
               Please check your email for the change password link
             </Typography>
             <Button
-              
               variant="contained"
               sx={{ mt: 3, mb: 2 }}
               onClick={handleHomeButtonClick}

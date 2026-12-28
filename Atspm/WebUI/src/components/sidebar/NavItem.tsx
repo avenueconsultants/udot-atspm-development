@@ -38,28 +38,26 @@ const NavItem = ({ icon, text, url }: MenuItemProps) => {
         '&:hover': { backgroundColor: baseColor + '30' },
       }}
     >
-      <Link
+      <ListItemButton
+        component={Link}
         href={url}
-        style={{ width: '100%', textDecoration: 'none', color: 'inherit' }}
+        aria-current={isSelected ? 'page' : undefined}
+        onClick={handleClick}
+        selected={isSelected}
+        sx={{
+          py: 0.5,
+          color: theme.palette.text.primary,
+          '&.Mui-selected': {
+            backgroundColor: `${baseColor}30`,
+            borderRight: `4px solid ${baseColor}`,
+          },
+        }}
       >
-        <ListItemButton
-          onClick={handleClick}
-          selected={isSelected}
-          sx={{
-            py: 0.5,
-            color: theme.palette.text.primary,
-            '&.Mui-selected': {
-              backgroundColor: `${baseColor}30`,
-              borderRight: `4px solid ${baseColor}`,
-            },
-          }}
-        >
-          <ListItemIcon sx={{ minWidth: '40px' }}>{icon}</ListItemIcon>
-          <ListItemText>
-            <Typography fontWeight={400}>{text}</Typography>
-          </ListItemText>
-        </ListItemButton>
-      </Link>
+        <ListItemIcon sx={{ minWidth: '40px' }}>{icon}</ListItemIcon>
+        <ListItemText>
+          <Typography fontWeight={400}>{text}</Typography>
+        </ListItemText>
+      </ListItemButton>
     </ListItem>
   )
 }

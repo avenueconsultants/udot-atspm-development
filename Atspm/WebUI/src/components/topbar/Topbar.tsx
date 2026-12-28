@@ -30,7 +30,7 @@ const infoItems = [
 ]
 
 export default function Topbar() {
-  const { toggleSidebar } = useSidebarStore()
+  const { isSidebarOpen, toggleSidebar } = useSidebarStore()
   const [userHasAccess, setUserHasAccess] = useState(false)
   const { data: menuItemsData, isLoading } = useGetMenuItems()
   const queryClient = useQueryClient()
@@ -61,14 +61,16 @@ export default function Topbar() {
       sx={{
         display: 'flex',
         alignItems: 'center',
-        paddingX: 2,
+        paddingX: { xs: 0.5, sm: 2 },
         borderBottom: '1px solid rgba(0, 0, 0, 0.12)',
         width: '100%',
-        height: topbarHeight,
+        minHeight: topbarHeight,
+        flexWrap: 'wrap',
       }}
     >
       <Paper>
         <IconButton
+          aria-expanded={isSidebarOpen}
           aria-label="Open navigation menu"
           onClick={handleMenuCollapseClick}
           sx={{ p: 1 }}
@@ -89,10 +91,10 @@ export default function Topbar() {
         >
           <Box
             sx={{
-              width: '160px',
+              width: { xs: '76px', sm: '160px' },
               height: '50px',
               m: 1,
-              ml: 2,
+              ml: { xs: 0, sm: 2 },
               position: 'relative',
             }}
           >
@@ -109,7 +111,7 @@ export default function Topbar() {
       </Box>
 
       {!isLoading && (
-        <Box>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center' }}>
           {menuItems.map((item) =>
             item.parentId === null && item.link ? (
               <Button

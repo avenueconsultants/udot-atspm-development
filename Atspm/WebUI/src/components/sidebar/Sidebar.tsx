@@ -14,7 +14,6 @@ import SignalCellularAltOutlinedIcon from '@mui/icons-material/SignalCellularAlt
 import SpeedOutlinedIcon from '@mui/icons-material/SpeedOutlined'
 import { Box, Drawer, List, useTheme } from '@mui/material'
 import Image from 'next/image'
-import React from 'react'
 import NavItem from './NavItem'
 import Sponsor from './Sponsor'
 import SubMenu from './SubMenu'
@@ -40,45 +39,22 @@ export default function Sidebar() {
     reportsList.push({ text: 'Left Turn Gap', url: '/reports/left-turn-gap' })
   }
 
-  const toggleDrawer =
-    () => (event: React.KeyboardEvent | React.MouseEvent) => {
-      if (
-        (event.type === 'keydown' &&
-          (event as React.KeyboardEvent).key === 'Tab') ||
-        (event as React.KeyboardEvent).key === 'Shift'
-      ) {
-        return
-      }
-      toggleSidebar()
-    }
-
   return (
-    <Box
-      sx={{
-        width: isSidebarOpen ? sidebarWidth : '0px',
-        transition: 'width 0.2s ease-out',
-        overflow: 'hidden',
+    <Drawer
+      open={isSidebarOpen}
+      onClose={toggleSidebar}
+      PaperProps={{
+        sx: {
+          height: `calc(100% - ${topbarHeight}px)`,
+          top: topbarHeight,
+          backgroundColor: theme.palette.background.paper,
+          border: 'none',
+          boxShadow: '2',
+          width: sidebarWidth,
+        },
       }}
     >
-      <Drawer
-        variant="permanent"
-        open={isSidebarOpen}
-        onClose={toggleDrawer()}
-        PaperProps={{
-          sx: {
-            height: `calc(100% - ${topbarHeight}px)`,
-            top: topbarHeight,
-            transform: isSidebarOpen
-              ? 'translateX(0)'
-              : `translateX(-${sidebarWidth}px)`,
-            transition: 'transform 0.2s ease-out',
-            backgroundColor: theme.palette.background.paper,
-            border: 'none',
-            boxShadow: '2',
-            width: sidebarWidth,
-          },
-        }}
-      >
+      <nav aria-label="Main navigation">
         <List>
           <SubMenu subheader={'Operations'}>
             <NavItem
@@ -155,32 +131,18 @@ export default function Sidebar() {
             </SubMenu>
           )}
         </List>
-        <Box
-          sx={{
-            marginTop: 'auto',
-            marginBottom: '40px',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'flex-end',
-          }}
-        >
-          <Sponsor />
-        </Box>
-      </Drawer>
-      {isSidebarOpen && (
-        <Box
-          sx={{
-            position: 'fixed',
-            top: topbarHeight,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.3)',
-            zIndex: theme.zIndex.drawer - 1,
-          }}
-          onClick={toggleDrawer()}
-        />
-      )}
-    </Box>
+      </nav>
+      <Box
+        sx={{
+          marginTop: 'auto',
+          marginBottom: '40px',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'flex-end',
+        }}
+      >
+        <Sponsor />
+      </Box>
+    </Drawer>
   )
 }

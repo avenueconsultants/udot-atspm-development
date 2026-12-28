@@ -172,7 +172,15 @@ const PerformanceMeasures = () => {
         </TabList>
 
         <Box sx={{ display: 'flex', flexWrap: 'wrap', marginY: 3, gap: 2 }}>
-          <StyledPaper sx={{ flexGrow: 1, width: '20.188rem', padding: 3 }}>
+          <StyledPaper
+            sx={{
+              flexGrow: 1,
+              width: '20.188rem',
+              maxWidth: '100%',
+              minWidth: 0,
+              padding: { xs: 1, sm: 3 },
+            }}
+          >
             <SelectLocation
               location={location}
               setLocation={handleLocationChange}
@@ -180,10 +188,18 @@ const PerformanceMeasures = () => {
             />
           </StyledPaper>
 
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <Box
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 2,
+              minWidth: 0,
+              maxWidth: '100%',
+            }}
+          >
             <Paper
               sx={{
-                padding: 3,
+                padding: { xs: 1, sm: 3 },
                 width: '336px',
                 [theme.breakpoints.down('sm')]: { width: '100%' },
               }}
@@ -207,9 +223,12 @@ const PerformanceMeasures = () => {
                 flexDirection: 'column',
                 flex: '1 1 336px',
                 minHeight: 0,
-                padding: 3,
+                padding: { xs: 1, sm: 3 },
                 width: '336px',
-                [theme.breakpoints.down('sm')]: { minWidth: '100%' },
+                [theme.breakpoints.down('sm')]: {
+                  width: '100%',
+                  maxWidth: '100%',
+                },
               }}
             >
               <SelectChart

@@ -99,7 +99,7 @@ function Login() {
 
   return (
     <ResponsivePageLayout title={'login'} hideTitle>
-      <Container component="main" maxWidth="xs">
+      <Container maxWidth="xs">
         <Typography variant="h1" fontWeight="bold" sx={{ textAlign: 'center' }}>
           Login
         </Typography>
@@ -141,7 +141,7 @@ function Login() {
                   label="Password"
                   type="password"
                   id="password"
-                  autoComplete="new-password"
+                  autoComplete="current-password"
                   onChange={(e) => setPassword(e.target.value)}
                   error={!!passwordError}
                   helperText={passwordError}
@@ -185,15 +185,16 @@ function Login() {
             <Grid container justifyContent="space-between">
               <Grid item>
                 <Link
-                  style={{ color: 'cornflowerblue' }}
+                  color="text.primary"
+                  underline="always"
                   href="/password-reset"
                 >
                   Forgot Password
                 </Link>
               </Grid>
               <Grid item>
-                <Link style={{ color: 'cornflowerblue' }} href="/register">
-                  Dont have a Account? Sign Up
+                <Link color="text.primary" underline="always" href="/register">
+                  Don’t have an account? Sign Up
                 </Link>
               </Grid>
             </Grid>
