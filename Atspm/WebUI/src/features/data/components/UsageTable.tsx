@@ -94,8 +94,9 @@ export default function UsageTable({ isLoading, rows }: UsageTableProps) {
       <DataGrid
         rows={rows}
         columns={columns}
-        aria-label="Usage records"
-        aria-busy={isLoading}
+        slotProps={{
+          main: { 'aria-label': 'Usage records', 'aria-busy': isLoading },
+        }}
         slots={{ toolbar: UsageGridToolbar }}
         disableRowSelectionOnClick
         hideFooterSelectedRowCount
