@@ -15,7 +15,10 @@
 // limitations under the License.
 #endregion
 
+using System;
 using System.Collections.Generic;
+using Utah.Udot.Atspm.Business.Common;
+using Utah.Udot.Atspm.Data.Models.EventLogModels;
 using Utah.Udot.Atspm.Business.TransitSignalPriority;
 using Utah.Udot.Atspm.Data.Models.MeasureOptions;
 using Xunit;
@@ -52,6 +55,8 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest.Tests
                 (parameters, new List<TransitSignalPriorityPlan> { plan }));
             TransitSignalPriorityService.CalculateMaxExtension(recommendations);
 
+            Assert.Equal("Force offs less than 60% — Limited by phase minimum", first.Notes);
+            Assert.Equal("Force offs less than 40% — Limited by phase minimum", fifth.Notes);
             foreach (var phase in new[] { first, fifth })
             {
                 Assert.Equal(4, phase.RecommendedTSPMax);
@@ -68,6 +73,7 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest.Tests
         [Theory]
         [InlineData(10.7, 0, 4)]
         [InlineData(11.0000001, 0, 4)]
+        [InlineData(11.04, 0, 3)]
         [InlineData(11.1, 0, 3)]
         [InlineData(11, 13, 2)]
         [InlineData(15, 0, 0)]
@@ -86,6 +92,60 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest.Tests
                 (new TransitSignalLoadParameters(), new List<TransitSignalPriorityPlan> { plan }));
 
             Assert.Equal(expected, phase.RecommendedTSPMax);
+        }
+
+        [Theory]
+        [InlineData(15.04, 0, "Programmed split below minimum time, manually review")]
+        [InlineData(16, 0, "Programmed split below minimum time, manually review")]
+        [InlineData(15.0000001, 0, "Force offs less than 60% — Limited by phase minimum")]
+        [InlineData(11, 13, "Force offs less than 60%")]
+        [InlineData(11, 11, "Force offs less than 60%")]
+        public void Notes_DistinguishInvalidSplitsFromCappedAndUnchangedRecommendations(
+            double minimum, double median, string expectedNote)
+        {
+            var phase = new TransitSignalPhase
+            {
+                PhaseNumber = 1, ProgrammedSplit = 15, MinTime = minimum,
+                IsForceOffsLessThan60TSPMax = true, PercentileSplit50th = median
+            };
+            var plan = new TransitSignalPriorityPlan { Phases = { phase } };
+
+            TransitSignalPriorityService.CalculateTransitSignalPriorityMax(
+                (new TransitSignalLoadParameters(), new List<TransitSignalPriorityPlan> { plan }));
+
+            Assert.Equal(expectedNote, phase.Notes);
+            Assert.Equal(median == 0 ? 0 : 15 - median, phase.RecommendedTSPMax);
+        }
+    }
+
+    [Trait("Category", "Integration")]
+    [Trait("Feature", "ReportApi")]
+    public class PlanPriorityMinimumTests
+    {
+        [Fact]
+        public void PlanWithoutFreeTiming_PreservesFractionalMinimumThroughRecommendation()
+        {
+            var start = new DateTime(2026, 12, 7, 9, 0, 0);
+            var end = start.AddMinutes(5);
+            var location = new LocationPhases { LocationIdentifier = "7001" };
+            var service = new TransitSignalPriorityService(null, new PlanService(), null, null);
+            var cycle = new TransitSignalPriorityCycle
+            {
+                PhaseNumber = 1, GreenEvent = start, MinGreen = start.AddSeconds(5),
+                YellowEvent = start.AddSeconds(8), RedEvent = start.AddSeconds(11.5),
+                EndRedClearanceEvent = start.AddMilliseconds(14040), TerminationEvent = 4
+            };
+            var split = new IndianaEvent { Timestamp = start, EventCode = 134, EventParam = 15 };
+
+            var plans = service.GetTransitSignalPriorityPlans(start, end, location,
+                new[] { new Plan("7", start, end) }, new[] { split },
+                new List<TransitSignalPriorityCycle> { cycle });
+            TransitSignalPriorityService.CalculateTransitSignalPriorityMax(
+                (new TransitSignalLoadParameters { LocationPhases = location }, plans));
+
+            var phase = Assert.Single(Assert.Single(plans).Phases);
+            Assert.Equal(11.04, phase.MinTime, 6);
+            Assert.Equal(3, phase.RecommendedTSPMax);
         }
     }
 }

@@ -212,7 +212,7 @@ export default function TspReport({ report, reportOptions }: TspReportProps) {
         baseClassName: 'green-text',
       }),
       getColumn({ field: 'percentSkips', headerName: 'Skips (%)', width: 120 }),
-      getColumn({ field: 'notes', headerName: 'Result Notes', width: 200 }),
+      getColumn({ field: 'notes', headerName: 'Result Notes', width: 420 }),
       getColumn({
         field: 'skipsGreaterThan70TSPMax',
         headerName: 'Skips > 70% TSP Max',

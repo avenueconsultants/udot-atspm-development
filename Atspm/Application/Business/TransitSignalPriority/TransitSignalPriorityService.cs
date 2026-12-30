@@ -211,13 +211,9 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest
                         continue;
                     }
 
-                    //phase.SkipsGreaterThan70TSPMax = Math.Round(phase.ProgrammedSplit - phase.MinTime, 1);
-                    //phase.ForceOffsLessThan40TSPMax = Math.Round(phase.ProgrammedSplit - (phase.MinTime + phase.PercentileSplit50th) / 2, 1);
-                    //phase.ForceOffsLessThan60TSPMax = Math.Round(phase.ProgrammedSplit - phase.PercentileSplit50th, 1);
-                    //phase.ForceOffsLessThan80TSPMax = Math.Round(phase.ProgrammedSplit - phase.PercentileSplit85th, 1);
-
-                    var availableTime = Math.Round(phase.ProgrammedSplit - phase.MinTime, 1);
-                    phase.SkipsGreaterThan70TSPMax = availableTime;
+                    // Ignore sub-microsecond timestamp noise without rounding the cap to display precision.
+                    var availableTime = Math.Round(phase.ProgrammedSplit - phase.MinTime, 6);
+                    phase.SkipsGreaterThan70TSPMax = Math.Round(phase.ProgrammedSplit - phase.MinTime, 1);
                     phase.ForceOffsLessThan40TSPMax = Math.Round(phase.ProgrammedSplit - (phase.MinTime + phase.PercentileSplit50th) / 2, 1);
                     phase.ForceOffsLessThan60TSPMax = Math.Round(phase.ProgrammedSplit - phase.PercentileSplit50th, 1);
                     phase.ForceOffsLessThan80TSPMax = Math.Round(phase.ProgrammedSplit - phase.PercentileSplit85th, 1);
@@ -249,8 +245,13 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest
                     }
 
                     // Limit reductions before the ring totals are used for designated phase extensions.
-                    var availableSeconds = Math.Max(0, Math.Floor(availableTime));
-                    if (phase.RecommendedTSPMax < 0)
+                    var availableSeconds = Math.Floor(availableTime);
+                    if (availableTime < 0)
+                    {
+                        phase.RecommendedTSPMax = 0;
+                        phase.Notes = "Programmed split below minimum time, manually review";
+                    }
+                    else if (phase.RecommendedTSPMax < 0)
                     {
                         phase.RecommendedTSPMax = 0;
                         phase.Notes = "No recommended TSP Max";
@@ -258,6 +259,7 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest
                     else if (phase.RecommendedTSPMax > availableSeconds)
                     {
                         phase.RecommendedTSPMax = availableSeconds;
+                        phase.Notes += " — Limited by phase minimum";
                     }
                 }
             }
@@ -810,7 +812,7 @@ namespace Utah.Udot.Atspm.Business.TransitSignalPriorityRequest
                         percentileSplit85th.Add(GetPercentSplit(phaseCycles.Count, 0.85, phaseCycles));
                     }
 
-                    var minTime = Math.Round(cyclesForPhase.Max(c => c.MinTime), 1);
+                    var minTime = cyclesForPhase.Max(c => c.MinTime);
                     var minGreen = cyclesForPhase.OrderBy(c => c.MinGreenDurationSeconds).First().MinGreenDurationSeconds;
                     var yellow = cyclesForPhase.First().YellowDurationSeconds;
                     var redClearance = cyclesForPhase.First().RedDurationSeconds;
